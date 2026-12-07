@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! A blend corner's face by its definition (#2488): the corner kinds the blend corner
 //! builds ([`crate::blend::blend_corner`]) keep, beside the face's surface (their net), what
 //! the surface was built from, with the contract of [`super::ProceduralBlend`] and of
@@ -93,16 +96,7 @@ pub enum CornerKind {
 impl CornerKind {
     /// Its name, for a refusal.
     #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Ball => "ball",
-            Self::Swept => "swept",
-            Self::End => "end",
-            Self::Setback => "setback",
-            Self::Mixed => "mixed",
-            Self::TightCorner => "tight-corner",
-        }
-    }
+    pub const fn name(self) -> &'static str { panic!("not supported in this build (Molding)") }
 }
 
 /// The Ball's definition (#2357): the corner ball's sphere (its centre and radius) and the
@@ -279,39 +273,7 @@ impl TightCornerDefinition {
     /// sharp corner, and exact `3 x 3` rational biquadratic patch directly from the supports,
     /// verifies agreement with the stored specification, and proves `net` matches the derived
     /// patch within `self.tol`. As an exact corner kind, returns `Ok(0.0)`.
-    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let (derived, v_sharp, p_apex) = TightCornerSpec::derive_from_supports(
-            k,
-            &self.base,
-            &self.cylinder,
-            [&self.walls[0], &self.walls[1]],
-            self.spec.round_radius,
-            self.spec.base_normal,
-            self.spec.wall_normals,
-            self.tol,
-        )
-        .map_err(|e| {
-            if e.is_unported_or_cancelled() {
-                e
-            } else {
-                refuse("a tight corner's supports do not match its exact corner geometry")
-            }
-        })?;
-        if derived.axis_origin.distance(self.spec.axis_origin) > self.tol
-            || (derived.corner_radius - self.spec.corner_radius).abs() > self.tol
-        {
-            return Err(refuse(
-                "a tight corner's stored spec disagrees with its support faces",
-            ));
-        }
-        let patch = derived.patch_from_points(false, v_sharp, p_apex)?;
-        match net_distance(&patch, &form_of(k, net)?) {
-            Some(d) if d <= self.tol => Ok(0.0),
-            _ => Err(refuse(
-                "a tight corner's net is not its exact biquadratic patch",
-            )),
-        }
-    }
+    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 }
 
 /// A blend corner's face's definition.
@@ -344,25 +306,10 @@ fn refuse(reason: &'static str) -> SolidError {
 }
 
 /// The NURBS form of `s` ([`crate::blend::fillet_section::station::as_b_spline`]).
-fn form_of(k: &Kernel, s: &Surface) -> Result<BSplineSurface> {
-    crate::blend::fillet_section::station::as_b_spline(k, s)?
-        .map(std::borrow::Cow::into_owned)
-        .ok_or_else(|| refuse("a surface has no NURBS form to check"))
-}
+fn form_of(k: &Kernel, s: &Surface) -> Result<BSplineSurface> { panic!("not supported in this build (Molding)") }
 
 /// Whether two NURBS forms are the same numbers: degrees, knots, points and weights.
-fn same_form(a: &BSplineSurface, b: &BSplineSurface) -> bool {
-    match (a.gw_nurb(), b.gw_nurb()) {
-        (Some(a), Some(b)) => {
-            a.p() == b.p()
-                && a.q() == b.q()
-                && a.u_knots() == b.u_knots()
-                && a.v_knots() == b.v_knots()
-                && a.rows().eq(b.rows())
-        }
-        _ => false,
-    }
-}
+fn same_form(a: &BSplineSurface, b: &BSplineSurface) -> bool { panic!("not supported in this build (Molding)") }
 
 /// A certified distance between two NURBS forms that are one parametrization up to the
 /// symmetries of the parameter square (`u`, `v` swapped, either reversed: the edits a face's
@@ -373,59 +320,7 @@ fn same_form(a: &BSplineSurface, b: &BSplineSurface) -> bool {
 /// weights positive), so no point of one is farther from the other's at the same
 /// parameters. `None` where no orientation matches but for the control points and weights
 /// (another parametrization, a piece).
-pub(crate) fn net_distance(a: &BSplineSurface, b: &BSplineSurface) -> Option<f64> {
-    let (a, b) = (a.gw_nurb()?, b.gw_nurb()?);
-    let grid = |s: &crate::nurbs::srf_basic::Surface| -> Vec<Vec<crate::nurbs::math::CPoint>> {
-        s.rows().map(<[_]>::to_vec).collect()
-    };
-    let reversed = |k: &[f64]| -> Option<Vec<f64>> {
-        let (lo, hi) = (*k.first()?, *k.last()?);
-        Some(k.iter().rev().map(|x| lo + hi - x).collect())
-    };
-    let (ga, gb) = (grid(a), grid(b));
-    let mut best: Option<f64> = None;
-    for swap in [false, true] {
-        // b in a's (u, v): its rows, degrees and knots, swapped or not
-        let (pts, p, q, uk, vk) = if swap {
-            let cols = gb.first().map_or(0, Vec::len);
-            let t: Vec<Vec<_>> = (0..cols)
-                .map(|j| gb.iter().filter_map(|r| r.get(j).copied()).collect())
-                .collect();
-            (t, b.q(), b.p(), b.v_knots().to_vec(), b.u_knots().to_vec())
-        } else {
-            (
-                gb.clone(),
-                b.p(),
-                b.q(),
-                b.u_knots().to_vec(),
-                b.v_knots().to_vec(),
-            )
-        };
-        if p != a.p() || q != a.q() {
-            continue;
-        }
-        for (rev_u, rev_v) in [(false, false), (true, false), (false, true), (true, true)] {
-            let uk = if rev_u { reversed(&uk)? } else { uk.clone() };
-            let vk = if rev_v { reversed(&vk)? } else { vk.clone() };
-            if uk != a.u_knots() || vk != a.v_knots() {
-                continue;
-            }
-            let mut rows = pts.clone();
-            if rev_u {
-                rows.reverse();
-            }
-            if rev_v {
-                for r in &mut rows {
-                    r.reverse();
-                }
-            }
-            if let Some(d) = control_distance(&ga, &rows) {
-                best = Some(best.map_or(d, |x: f64| x.min(d)));
-            }
-        }
-    }
-    best
-}
+pub(crate) fn net_distance(a: &BSplineSurface, b: &BSplineSurface) -> Option<f64> { panic!("not supported in this build (Molding)") }
 
 /// The largest distance between two control nets of one shape and the same weights (bit
 /// for bit, positive). Where their positive weights differ (a curved Setback's fill made
@@ -438,60 +333,7 @@ pub(crate) fn net_distance(a: &BSplineSurface, b: &BSplineSurface) -> Option<f64
 fn control_distance(
     a: &[Vec<crate::nurbs::math::CPoint>],
     b: &[Vec<crate::nurbs::math::CPoint>],
-) -> Option<f64> {
-    use crate::nurbs::math::NOW;
-    if a.len() != b.len() {
-        return None;
-    }
-    let weight = |w: f64| if w == NOW { 1.0 } else { w };
-    let mut worst = 0.0_f64;
-    let mut same = true;
-    for (ra, rb) in a.iter().zip(b) {
-        if ra.len() != rb.len() {
-            return None;
-        }
-        for (pa, pb) in ra.iter().zip(rb) {
-            let (wa, wb) = (weight(pa.w), weight(pb.w));
-            if wa.is_nan() || wa <= 0.0 || wb.is_nan() || wb <= 0.0 {
-                return None;
-            }
-            if pa.w.to_bits() != pb.w.to_bits() {
-                same = false;
-                continue;
-            }
-            let d = Vec3::new(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z).length() / wa;
-            worst = worst.max(d);
-        }
-    }
-    if same {
-        return Some(worst);
-    }
-    let euclid = |p: &crate::nurbs::math::CPoint| {
-        let w = weight(p.w);
-        Vec3::new(p.x / w, p.y / w, p.z / w)
-    };
-    let (mut far, mut rho, mut count) = (0.0_f64, 0.0_f64, 0.0_f64);
-    let mut centre = Vec3::ZERO;
-    for (ra, rb) in a.iter().zip(b) {
-        for (pa, pb) in ra.iter().zip(rb) {
-            far = far.max((euclid(pa) - euclid(pb)).length());
-            rho = rho.max((weight(pa.w) / weight(pb.w) - 1.0).abs());
-            centre += euclid(pb);
-            count += 1.0;
-        }
-    }
-    if rho.is_nan() || rho >= 1.0 || count == 0.0 {
-        return None;
-    }
-    centre *= 1.0 / count;
-    let mut radius = 0.0_f64;
-    for rb in b {
-        for pb in rb {
-            radius = radius.max((euclid(pb) - centre).length());
-        }
-    }
-    Some(far + 2.0 * rho / (1.0 - rho) * radius)
-}
+) -> Option<f64> { panic!("not supported in this build (Molding)") }
 
 /// `|a x b| <= sin`, `a` and `b` unit: the two directions are parallel to within `sin`.
 fn parallel(a: Vec3, b: Vec3, sin: f64) -> bool {
@@ -517,111 +359,20 @@ impl BallDefinition {
         &self.boundary
     }
 
-    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let (c, r) = (self.centre, self.radius);
-        // the net's own sphere (what its offset scales about) is the definition's
-        if let SurfaceKind::BallPatch(bp) = net.kind() {
-            if bp.centre() != c || bp.radius().to_bits() != r.to_bits() {
-                return Err(refuse("a ball's patch is not on its definition's sphere"));
-            }
-        }
-        if !BallPatch::is_on_sphere(&form_of(k, net)?, c, r, ON_SPHERE_REL_TOL)? {
-            return Err(refuse("a ball's patch is not on its definition's sphere"));
-        }
-        for curve in &self.boundary {
-            if !BallPatch::is_curve_on_sphere(curve, c, r, ON_SPHERE_REL_TOL)? {
-                return Err(refuse("a ball's loop is not on its sphere"));
-            }
-        }
-        Ok(0.0)
-    }
+    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 }
 
 impl SweptDefinition {
     /// The torus the definition gives: its centre (the centres' common foot on the side
     /// edge's line), its major radius (their distance from it) and its minor radius, the
     /// two centres' feet and distances agreeing within the tolerance.
-    fn torus(&self) -> Option<(Point3, f64)> {
-        let [c0, c1] = self.centres;
-        let foot = |c: Point3| self.axis_point + self.axis * (c - self.axis_point).dot(self.axis);
-        let (f0, f1) = (foot(c0), foot(c1));
-        let (r0, r1) = ((c0 - f0).length(), (c1 - f1).length());
-        (f0.distance(f1) <= self.tol && (r0 - r1).abs() <= self.tol).then_some((f0, r0))
-    }
+    fn torus(&self) -> Option<(Point3, f64)> { panic!("not supported in this build (Molding)") }
 
-    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        // the label: the net is a torus, its NURBS form on it
-        let Some(AnalyticSupport::Torus {
-            placement,
-            major_radius,
-            minor_radius,
-        }) = AnalyticSupport::of(net)
-        else {
-            return Err(refuse("a swept turn's net is a torus"));
-        };
-        let on_torus = AnalyticSupport::Torus {
-            placement,
-            major_radius,
-            minor_radius,
-        }
-        .implicit();
-        if !lies_on(&form_of(k, net)?, &on_torus)? {
-            return Err(refuse("a swept turn's net is off its torus"));
-        }
-        // the torus is the definition's: the end section revolved about the side edge
-        let Some((centre, major)) = self.torus() else {
-            return Err(refuse(
-                "a swept turn's balls are not one end section about the side edge",
-            ));
-        };
-        let (tol, r) = (self.tol, self.radius);
-        let sin = tol / r;
-        let net_axis = placement.x_axis().cross(placement.y_axis());
-        // (the construction makes a horn torus of two radii within the tolerance exactly one)
-        if placement.origin().distance(centre) > tol
-            || !parallel(net_axis, self.axis, sin)
-            || (major_radius - major).abs() > tol
-            || (minor_radius - r).abs() > tol
-        {
-            return Err(refuse(
-                "a swept turn's net is not the torus of its end section about its side edge",
-            ));
-        }
-        // on its supports: the common face a plane square to the side edge, the balls on
-        // it (the tube tangent to it)
-        let planar = self.common.is_planar(k, tol)?;
-        if !planar.is_planar || !parallel(planar.normal, self.axis, sin) {
-            return Err(refuse(
-                "a swept turn's common face is not a plane square to its side edge",
-            ));
-        }
-        for c in self.centres {
-            if ((c - planar.point).dot(planar.normal).abs() - r).abs() > tol {
-                return Err(refuse("a swept turn's balls do not touch its common face"));
-            }
-        }
-        Ok(0.0)
-    }
+    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 }
 
 impl EndDefinition {
-    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let (form, support) = (form_of(k, net)?, form_of(k, &self.support)?);
-        // the net is its support: both forms on one analytic surface, or one form
-        let analytic = AnalyticSupport::of(net).or_else(|| AnalyticSupport::of(&self.support));
-        let on = match analytic {
-            Some(a) => {
-                let a = a.implicit();
-                lies_on(&form, &a)? && lies_on(&support, &a)?
-            }
-            // (the same NURBS form, in any orientation of its parameters)
-            None => net_distance(&support, &form) == Some(0.0),
-        };
-        if !on {
-            return Err(refuse("an end's patch is off its support face"));
-        }
-        Ok(0.0)
-    }
+    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 }
 
 impl SetbackFill {
@@ -640,39 +391,7 @@ impl SetbackFill {
         convex: bool,
         containment: f64,
         certified: bool,
-    ) -> Result<Self> {
-        if !(order == 1 || order == 2)
-            || !(tol.is_finite() && tol > 0.0)
-            || faces.len() != rounds.len()
-            || faces.len() < 3
-            || !containment.is_finite()
-        {
-            return Err(SolidError::invalid_input(
-                OP_CREATE,
-                "a setback's fill is of order 1 or 2, with a positive tolerance, a round per face, three or more",
-            ));
-        }
-        let rounds = rounds
-            .iter()
-            .map(|r| {
-                Ok(SetbackRound {
-                    surface: bare(k, r.surface)?,
-                    along: r.along,
-                    end: r.end,
-                    corner_above: r.corner_above,
-                })
-            })
-            .collect::<Result<_>>()?;
-        Ok(Self {
-            faces: faces.to_vec(),
-            rounds,
-            order,
-            tol,
-            convex,
-            containment,
-            certified,
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The fill the definition gives: the rule run on it ([`fill_hole`]), and its
     /// containment certified within the tolerance ([`containment_kept`]).
@@ -681,62 +400,17 @@ impl SetbackFill {
     ///
     /// The rule's refusal; `InvalidInput` for a fill that stands past a face farther than
     /// the tolerance; those of the rule's evaluations.
-    pub fn refill(&self, k: &Kernel, certify: bool) -> Result<Fill> {
-        let rounds: Vec<Round<'_>> = self
-            .rounds
-            .iter()
-            .map(|r| Round {
-                surface: &r.surface,
-                along: r.along,
-                end: r.end,
-                corner_above: r.corner_above,
-            })
-            .collect();
-        // the refill verifies the definition's geometry (it rebuilds the same patches):
-        // a fill built with the certificate must refill with it (the degree it picked),
-        // and a fill built without it (the growth's fallback, #13775) without
-        let fill = fill_hole_counted(
-            k,
-            &self.faces,
-            &rounds,
-            self.order,
-            self.tol,
-            certify,
-            &mut FillStats::default(),
-        )
-        .map_err(|r| r.error)?;
-        if containment_kept(k, &fill, &self.faces, self.tol)? > self.tol {
-            return Err(refuse("a setback's fill stands past a face it meets"));
-        }
-        Ok(fill)
-    }
+    pub fn refill(&self, k: &Kernel, certify: bool) -> Result<Fill> { panic!("not supported in this build (Molding)") }
 
     /// Whether `fill` is this definition's patches, number for number.
     #[must_use]
-    pub fn is_fill(&self, fill: &Fill, patches: &[BSplineSurface]) -> bool {
-        fill.patches.len() == patches.len()
-            && fill
-                .patches
-                .iter()
-                .zip(patches)
-                .all(|(a, b)| same_form(a, b))
-    }
+    pub fn is_fill(&self, fill: &Fill, patches: &[BSplineSurface]) -> bool { panic!("not supported in this build (Molding)") }
 }
 
 impl SetbackDefinition {
     /// The rule run again from the definition, and the net's certified distance from its
     /// patch ([`net_distance`]: 0 where it is the patch), held to the fill's tolerance.
-    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let fill = self.fill.refill(k, self.fill.certified)?;
-        let patch = fill
-            .patches
-            .get(self.patch)
-            .ok_or_else(|| refuse("a setback's patch is not one of its fill's"))?;
-        match net_distance(patch, &form_of(k, net)?) {
-            Some(d) if d <= self.fill.tol => Ok(d),
-            _ => Err(refuse("a setback's patch is not its fill's")),
-        }
-    }
+    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 }
 
 impl MixedDefinition {
@@ -745,18 +419,7 @@ impl MixedDefinition {
     /// # Errors
     ///
     /// Those of the rule.
-    pub fn patch(&self) -> Result<BSplineSurface> {
-        let [c0, c1, d0, d1] = &*self.sides;
-        let mut srf = if self.bilinear {
-            algebra::coons_chamfer(c0, c1, d0, d1, self.tol)?
-        } else {
-            algebra::coons(c0, c1, d0, d1)?
-        };
-        if self.transposed {
-            srf = algebra::srf_transpose(&srf)?;
-        }
-        algebra::srf_to_bspline(&srf)
-    }
+    pub fn patch(&self) -> Result<BSplineSurface> { panic!("not supported in this build (Molding)") }
 
     fn side(&self, i: usize) -> Result<&Side> {
         self.sides
@@ -764,65 +427,11 @@ impl MixedDefinition {
             .ok_or_else(|| refuse("a mixed face has four sides"))
     }
 
-    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let tol = self.tol;
-        // the rule
-        let d = match net_distance(&self.patch()?, &form_of(k, net)?) {
-            Some(d) if d <= tol => d,
-            _ => return Err(refuse("a mixed face's net is not its rule's patch")),
-        };
-        // the trimline ends on its blend
-        let blend = self
-            .blends
-            .get(self.blend)
-            .ok_or_else(|| refuse("a mixed face's trimline is on one of its blends"))?;
-        let trim = self.side(self.trim_side)?;
-        for t in [0.0, 1.0] {
-            let uv = algebra::eval(&self.trim_uv, t)?;
-            let on =
-                blend.evaluate_point(k, crate::math::Point2::new(uv[0] / uv[3], uv[1] / uv[3]))?;
-            if on.distance(algebra::project(algebra::eval(&trim.c, t)?)) > tol {
-                return Err(refuse("a mixed face's trimline is off its blend"));
-            }
-        }
-        // the conic lies in T
-        let planar = self.common.is_planar(k, tol)?;
-        if !planar.is_planar {
-            return Err(refuse("a mixed corner's T is a plane"));
-        }
-        for seg in &self.side(self.conic_side)?.c.seg {
-            for q in seg {
-                let p = algebra::project(*q);
-                if (p - planar.point).dot(planar.normal).abs() > tol {
-                    return Err(refuse("a mixed face's inflection is off T"));
-                }
-            }
-        }
-        Ok(d)
-    }
+    fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
     /// The rigid motion of every homogeneous point and derivative the sides hold:
     /// `(w x, w) -> (R (w x) + w o, w)`.
-    fn transform(&mut self, rotate_n_move: &Axis2Placement) {
-        let o = rotate_n_move.transform_point(Point3::default());
-        let map = |q: &mut V4| {
-            let r = rotate_n_move.transform_vector(Vec3::new(q[0], q[1], q[2]));
-            *q = [r.x + q[3] * o.x, r.y + q[3] * o.y, r.z + q[3] * o.z, q[3]];
-        };
-        let crv = |c: &mut Crv| {
-            for seg in &mut c.seg {
-                seg.iter_mut().for_each(map);
-            }
-        };
-        for s in &mut *self.sides {
-            crv(&mut s.c);
-            crv(&mut s.dir);
-            crv(&mut s.t);
-            s.dir_val.iter_mut().for_each(map);
-            s.dir_der.iter_mut().for_each(map);
-            s.dir_k.iter_mut().for_each(map);
-        }
-    }
+    fn transform(&mut self, rotate_n_move: &Axis2Placement) { panic!("not supported in this build (Molding)") }
 }
 
 impl CornerDefinition {
@@ -842,27 +451,7 @@ impl CornerDefinition {
         (blend, trim_side, trim_uv): (usize, usize, Crv),
         conic_side: usize,
         tol: f64,
-    ) -> Result<Self> {
-        if blend > 1 || trim_side > 3 || conic_side > 3 || !(tol.is_finite() && tol > 0.0) {
-            return Err(SolidError::invalid_input(
-                OP_CREATE,
-                "a mixed face has four sides on two blends and a positive tolerance",
-            ));
-        }
-        let [b1, b2] = blends;
-        Ok(Self::Mixed(MixedDefinition {
-            blends: [bare(k, b1)?, bare(k, b2)?],
-            common: bare(k, common)?,
-            sides: Box::new(sides),
-            bilinear,
-            transposed,
-            blend,
-            trim_side,
-            trim_uv,
-            conic_side,
-            tol,
-        }))
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The Ball's definition: the sphere of centre `centre` and radius `radius`, bounded by
     /// `boundary`.
@@ -871,20 +460,7 @@ impl CornerDefinition {
     ///
     /// `InvalidInput` for a centre not finite, a radius not finite and positive, or an
     /// empty boundary.
-    pub fn ball(centre: Point3, radius: f64, boundary: Vec<BSplineCurve>) -> Result<Self> {
-        let finite = centre.x.is_finite() && centre.y.is_finite() && centre.z.is_finite();
-        if !(finite && radius.is_finite() && radius > 0.0) || boundary.is_empty() {
-            return Err(SolidError::invalid_input(
-                OP_CREATE,
-                "a ball's sphere has a finite centre and a positive radius, and its patch is bounded",
-            ));
-        }
-        Ok(Self::Ball(BallDefinition {
-            centre,
-            radius,
-            boundary,
-        }))
-    }
+    pub fn ball(centre: Point3, radius: f64, boundary: Vec<BSplineCurve>) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// A Swept turn's definition on a copy of its common face.
     ///
@@ -900,57 +476,21 @@ impl CornerDefinition {
         centres: [Point3; 2],
         radius: f64,
         tol: f64,
-    ) -> Result<Self> {
-        let positive = |x: f64| x.is_finite() && x > 0.0;
-        if !(positive(radius) && positive(tol)) {
-            return Err(SolidError::invalid_input(
-                OP_CREATE,
-                "a swept turn's radius and tolerance are finite and positive",
-            ));
-        }
-        let axis = axis.unitize()?;
-        Ok(Self::Swept(SweptDefinition {
-            common: bare(k, common)?,
-            axis_point,
-            axis,
-            centres,
-            radius,
-            tol,
-        }))
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// An End's definition on a copy of its support face's surface, bounded by `boundary`.
     ///
     /// # Errors
     ///
     /// `InvalidInput` for an empty boundary; those of copying the surface.
-    pub fn end(k: &Kernel, support: &Surface, boundary: Vec<BSplineCurve>) -> Result<Self> {
-        if boundary.is_empty() {
-            return Err(SolidError::invalid_input(
-                OP_CREATE,
-                "an end's patch is bounded",
-            ));
-        }
-        Ok(Self::End(EndDefinition {
-            support: bare(k, support)?,
-            boundary,
-        }))
-    }
+    pub fn end(k: &Kernel, support: &Surface, boundary: Vec<BSplineCurve>) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// Patch `patch` of the Setback fill `fill`.
     ///
     /// # Errors
     ///
     /// `InvalidInput` for a patch past the fill's 2 n.
-    pub fn setback(fill: Arc<SetbackFill>, patch: usize) -> Result<Self> {
-        if patch >= 2 * fill.rounds.len() {
-            return Err(SolidError::invalid_input(
-                OP_CREATE,
-                "a setback's fill has two patches per round",
-            ));
-        }
-        Ok(Self::Setback(SetbackDefinition { fill, patch }))
-    }
+    pub fn setback(fill: Arc<SetbackFill>, patch: usize) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// A tight-corner bridge patch's definition on copies of its four support faces (`base`,
     /// `cylinder`, `walls`) (#17346 / solidcore#2546).
@@ -966,164 +506,57 @@ impl CornerDefinition {
         walls: [&Surface; 2],
         spec: TightCornerSpec,
         tol: f64,
-    ) -> Result<Self> {
-        if !(tol.is_finite() && tol > 0.0) {
-            return Err(SolidError::invalid_input(
-                OP_CREATE,
-                "a tight corner's tolerance must be finite and positive",
-            ));
-        }
-        let spec = spec.from_stored()?;
-        let [w0, w1] = walls;
-        Ok(Self::TightCorner(TightCornerDefinition {
-            base: bare(k, base)?,
-            cylinder: bare(k, cylinder)?,
-            walls: [bare(k, w0)?, bare(k, w1)?],
-            spec,
-            tol,
-        }))
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The kind.
     #[must_use]
-    pub const fn kind(&self) -> CornerKind {
-        match self {
-            Self::Ball(_) => CornerKind::Ball,
-            Self::Swept(_) => CornerKind::Swept,
-            Self::End(_) => CornerKind::End,
-            Self::Setback(_) => CornerKind::Setback,
-            Self::Mixed(_) => CornerKind::Mixed,
-            Self::TightCorner(_) => CornerKind::TightCorner,
-        }
-    }
+    pub const fn kind(&self) -> CornerKind { panic!("not supported in this build (Molding)") }
 
     /// Whether the net is an analytic surface that is the definition's (an exact kind); a
     /// Setback's patch is the B-spline its rule makes.
     #[must_use]
-    pub const fn is_exact(&self) -> bool {
-        matches!(
-            self,
-            Self::Ball(_) | Self::Swept(_) | Self::End(_) | Self::TightCorner(_)
-        )
-    }
+    pub const fn is_exact(&self) -> bool { panic!("not supported in this build (Molding)") }
 
     /// The net's certified distance from the definition: 0 for an exact kind (the net is
     /// the definition's surface); for a Setback's patch, the fill's tolerance, within which
     /// re-certification holds the net to the rule's patch made again (the net is that patch
     /// where it was built; moved or read back, it is within the rounding of making it again).
     #[must_use]
-    pub fn bound(&self) -> f64 {
-        match self {
-            Self::Ball(_) | Self::Swept(_) | Self::End(_) | Self::TightCorner(_) => 0.0,
-            Self::Setback(d) => d.fill.tol,
-            Self::Mixed(d) => d.tol,
-        }
-    }
+    pub fn bound(&self) -> f64 { panic!("not supported in this build (Molding)") }
 
     /// The order the face meets its neighbours to (1: G1, 2: G2).
     #[must_use]
-    pub fn order(&self) -> u32 {
-        match self {
-            Self::Ball(_) | Self::Swept(_) | Self::End(_) | Self::TightCorner(_) => 1,
-            Self::Setback(d) => u32::try_from(d.fill.order).unwrap_or(u32::MAX),
-            Self::Mixed(d) => u32::from(!d.bilinear),
-        }
-    }
+    pub fn order(&self) -> u32 { panic!("not supported in this build (Molding)") }
 
     /// The `i`-th surface the face is built on: a Swept turn's common face, an End's
     /// support face, a `TightCorner`'s base, cylinder and two flanking walls (a Ball's patch
     /// keeps none: its sphere is its definition).
     #[must_use]
-    pub fn support(&self, i: usize) -> Option<&Surface> {
-        match (self, i) {
-            (Self::Swept(d), 0) => Some(&d.common),
-            (Self::End(d), 0) => Some(&d.support),
-            (Self::Setback(d), i) => d.fill.rounds.get(i).map(|r| &*r.surface),
-            (Self::Mixed(d), 2) => Some(&d.common),
-            (Self::Mixed(d), i) => d.blends.get(i).map(|b| &**b),
-            (Self::TightCorner(d), 0) => Some(&d.base),
-            (Self::TightCorner(d), 1) => Some(&d.cylinder),
-            (Self::TightCorner(d), 2) => Some(&d.walls[0]),
-            (Self::TightCorner(d), 3) => Some(&d.walls[1]),
-            _ => None,
-        }
-    }
+    pub fn support(&self, i: usize) -> Option<&Surface> { panic!("not supported in this build (Molding)") }
 
     /// A Swept turn's definition.
     #[must_use]
-    pub const fn as_swept(&self) -> Option<&SweptDefinition> {
-        match self {
-            Self::Swept(d) => Some(d),
-            Self::Ball(_)
-            | Self::End(_)
-            | Self::Setback(_)
-            | Self::Mixed(_)
-            | Self::TightCorner(_) => None,
-        }
-    }
+    pub const fn as_swept(&self) -> Option<&SweptDefinition> { panic!("not supported in this build (Molding)") }
 
     /// The Ball's definition.
     #[must_use]
-    pub const fn as_ball(&self) -> Option<&BallDefinition> {
-        match self {
-            Self::Ball(d) => Some(d),
-            Self::Swept(_)
-            | Self::End(_)
-            | Self::Setback(_)
-            | Self::Mixed(_)
-            | Self::TightCorner(_) => None,
-        }
-    }
+    pub const fn as_ball(&self) -> Option<&BallDefinition> { panic!("not supported in this build (Molding)") }
 
     /// An End's definition.
     #[must_use]
-    pub const fn as_end(&self) -> Option<&EndDefinition> {
-        match self {
-            Self::End(d) => Some(d),
-            Self::Ball(_)
-            | Self::Swept(_)
-            | Self::Setback(_)
-            | Self::Mixed(_)
-            | Self::TightCorner(_) => None,
-        }
-    }
+    pub const fn as_end(&self) -> Option<&EndDefinition> { panic!("not supported in this build (Molding)") }
 
     /// A Setback patch's definition.
     #[must_use]
-    pub const fn as_setback(&self) -> Option<&SetbackDefinition> {
-        match self {
-            Self::Setback(d) => Some(d),
-            Self::Ball(_)
-            | Self::Swept(_)
-            | Self::End(_)
-            | Self::Mixed(_)
-            | Self::TightCorner(_) => None,
-        }
-    }
+    pub const fn as_setback(&self) -> Option<&SetbackDefinition> { panic!("not supported in this build (Molding)") }
 
     /// A Mixed face's definition.
     #[must_use]
-    pub const fn as_mixed(&self) -> Option<&MixedDefinition> {
-        match self {
-            Self::Mixed(d) => Some(d),
-            Self::Ball(_)
-            | Self::Swept(_)
-            | Self::End(_)
-            | Self::Setback(_)
-            | Self::TightCorner(_) => None,
-        }
-    }
+    pub const fn as_mixed(&self) -> Option<&MixedDefinition> { panic!("not supported in this build (Molding)") }
 
     /// A tight-corner bridge patch's definition.
     #[must_use]
-    pub const fn as_tight_corner(&self) -> Option<&TightCornerDefinition> {
-        match self {
-            Self::TightCorner(d) => Some(d),
-            Self::Ball(_) | Self::Swept(_) | Self::End(_) | Self::Setback(_) | Self::Mixed(_) => {
-                None
-            }
-        }
-    }
+    pub const fn as_tight_corner(&self) -> Option<&TightCornerDefinition> { panic!("not supported in this build (Molding)") }
 
     /// Re-certifies `net` against this definition: the distance proved (0 for an exact
     /// kind).
@@ -1131,16 +564,7 @@ impl CornerDefinition {
     /// # Errors
     ///
     /// `InvalidInput` naming what fails; those of the checks' evaluations.
-    pub fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        match self {
-            Self::Ball(d) => d.recertify(k, net),
-            Self::Swept(d) => d.recertify(k, net),
-            Self::End(d) => d.recertify(k, net),
-            Self::Setback(d) => d.recertify(k, net),
-            Self::Mixed(d) => d.recertify(k, net),
-            Self::TightCorner(d) => d.recertify(k, net),
-        }
-    }
+    pub fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
     /// Moves the definition with its net (`Transform`): its surfaces, curves, points and
     /// directions by the same motion; a uniform scale scales its lengths with them.
@@ -1155,100 +579,5 @@ impl CornerDefinition {
         rotate_n_move: &Axis2Placement,
         scale: Option<Vec3>,
         depth: usize,
-    ) -> Result<()> {
-        let mut factor = 1.0;
-        if let Some(sc) = scale {
-            #[allow(clippy::neg_cmp_op_on_partial_ord)] // refuses NaN too
-            if !are_same(sc.x, sc.y) || !are_same(sc.x, sc.z) || !(sc.x > EFF_ZERO) {
-                return Err(SolidError::invalid_input(
-                    OP_TRANSFORM,
-                    "a corner's face moves rigidly or by a uniform scale",
-                ));
-            }
-            factor = sc.x;
-        }
-        let point = |p: Point3| rotate_n_move.transform_point(p * factor);
-        match self {
-            Self::Ball(d) => {
-                // the centre as the patch moves its own (BallPatch::transform), to its bits
-                d.centre = BallPatch::move_centre(d.centre, rotate_n_move, scale)?;
-                d.radius *= factor;
-                for c in &mut d.boundary {
-                    c.transform(rotate_n_move, scale)?;
-                }
-            }
-            Self::Swept(d) => {
-                d.common
-                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                d.axis_point = point(d.axis_point);
-                d.axis = rotate_n_move.transform_vector(d.axis).unitize()?;
-                for c in &mut d.centres {
-                    *c = point(*c);
-                }
-                d.radius *= factor;
-                d.tol *= factor;
-            }
-            Self::End(d) => {
-                d.support
-                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                for c in &mut d.boundary {
-                    c.transform(rotate_n_move, scale)?;
-                }
-            }
-            Self::Setback(d) => {
-                let fill = Arc::make_mut(&mut d.fill);
-                for f in &mut fill.faces {
-                    f.point = point(f.point);
-                    f.normal = rotate_n_move.transform_vector(f.normal).unitize()?;
-                    // a quadric's axis turns with it and its radius scales; a cone's slope,
-                    // a ratio, and the side the material is on are kept (#2343)
-                    if f.is_curved() {
-                        f.axis = rotate_n_move.transform_vector(f.axis).unitize()?;
-                        f.radius *= factor;
-                    }
-                }
-                for r in &mut fill.rounds {
-                    r.surface
-                        .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                }
-                fill.tol *= factor;
-                fill.containment *= factor;
-            }
-            Self::Mixed(d) => {
-                // (its ribbons' scalars are not kept under a scale)
-                if scale.is_some() {
-                    return Err(SolidError::invalid_input(
-                        OP_TRANSFORM,
-                        "a mixed corner's face moves rigidly",
-                    ));
-                }
-                for b in &mut d.blends {
-                    b.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                }
-                d.common
-                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                d.transform(rotate_n_move);
-            }
-            Self::TightCorner(d) => {
-                d.base
-                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                d.cylinder
-                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                for w in &mut d.walls {
-                    w.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-                }
-                d.spec.axis_origin = point(d.spec.axis_origin);
-                d.spec.base_normal = rotate_n_move
-                    .transform_vector(d.spec.base_normal)
-                    .unitize()?;
-                for n in &mut d.spec.wall_normals {
-                    *n = rotate_n_move.transform_vector(*n).unitize()?;
-                }
-                d.spec.corner_radius *= factor;
-                d.spec.round_radius *= factor;
-                d.tol *= factor;
-            }
-        }
-        Ok(())
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 }

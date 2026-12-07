@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! A chamfer's sizes as its definition keeps them (#2486): two distances, a distance and an
 //! angle, or a chord, with the wedge angle they were converted at. A chamfer is the section
 //! generator's order 0, the straight chord between the feet of a point that stands off the
@@ -73,16 +76,7 @@ impl ChamferSize {
     /// `d_2 = d tan theta` for a distance and an angle, `c / sqrt 2` for a chord): how far the
     /// chamfer reaches from its edge where the supports meet square. An angle the right wedge
     /// does not take (`theta >= pi / 2`) reaches its distance.
-    pub fn right_wedge_reach(&self) -> f64 {
-        match *self {
-            Self::Distances([a, b]) => a.max(b),
-            Self::DistanceAngle { distance, angle } if angle < PI / 2.0 => {
-                distance.max(distance * det::tan(angle))
-            }
-            Self::DistanceAngle { distance, .. } => distance,
-            Self::Chord(c) => c / std::f64::consts::SQRT_2,
-        }
-    }
+    pub fn right_wedge_reach(&self) -> f64 { panic!("not supported in this build (Molding)") }
 }
 
 /// A chamfer's sizes and the wedge angle they were converted to offsets at.
@@ -103,31 +97,7 @@ fn positive(x: f64) -> bool {
 
 impl ChamferDefinition {
     /// Not upstream (#20158): writes every field of this chamfer definition into `d`.
-    pub(crate) fn content(&self, d: &mut crate::geom::content::Digest) {
-        let Self {
-            size,
-            wedge,
-            stationwise,
-        } = self;
-        match size {
-            ChamferSize::Distances([a, b]) => {
-                d.tag(1);
-                d.f64(*a);
-                d.f64(*b);
-            }
-            ChamferSize::DistanceAngle { distance, angle } => {
-                d.tag(2);
-                d.f64(*distance);
-                d.f64(*angle);
-            }
-            ChamferSize::Chord(c) => {
-                d.tag(3);
-                d.f64(*c);
-            }
-        }
-        d.f64(*wedge);
-        d.bool(*stationwise);
-    }
+    pub(crate) fn content(&self, d: &mut crate::geom::content::Digest) { panic!("not supported in this build (Molding)") }
 
     /// The sizes at the wedge `wedge`, checked: every size finite and positive, the wedge
     /// and the angle inside their ranges.
@@ -136,46 +106,10 @@ impl ChamferDefinition {
     ///
     /// `InvalidInput` for a size that is not finite and positive, a wedge outside
     /// `(0, pi)`, or an angle outside `(0, pi - wedge)`.
-    pub fn new(size: ChamferSize, wedge: f64) -> Result<Self> {
-        let definition = Self {
-            size,
-            wedge,
-            stationwise: false,
-        };
-        definition.validate()?;
-        Ok(definition)
-    }
+    pub fn new(size: ChamferSize, wedge: f64) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// Check the public size and wedge against the kind of chamfer being stored.
-    pub(super) fn validate(&self) -> Result<()> {
-        let wedge = self.wedge;
-        if !(wedge.is_finite() && wedge > 0.0 && wedge < PI) {
-            return Err(SolidError::invalid_input(
-                OP,
-                "a chamfer's wedge angle is between 0 and pi",
-            ));
-        }
-        let sizes_ok = match self.size {
-            ChamferSize::Distances([a, b]) => positive(a) && positive(b),
-            ChamferSize::DistanceAngle { distance, angle } => {
-                positive(distance) && positive(angle) && angle + wedge < PI
-            }
-            ChamferSize::Chord(c) => positive(c),
-        };
-        if !sizes_ok {
-            return Err(SolidError::invalid_input(
-                OP,
-                "a chamfer's sizes are finite and positive, its angle less than pi less the wedge's",
-            ));
-        }
-        if self.stationwise && !matches!(self.size, ChamferSize::Distances([a, b]) if a == b) {
-            return Err(SolidError::invalid_input(
-                OP,
-                "a local wedge needs equal positive setbacks",
-            ));
-        }
-        Ok(())
-    }
+    pub(super) fn validate(&self) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// Hold the same setback in the tangent planes at every pair of support feet.
     /// The stored wedge describes the reference section for reporting the sizes.
@@ -187,12 +121,7 @@ impl ChamferDefinition {
 
     /// The setback that fixes the rolling radius at each station, if specified.
     #[must_use]
-    pub fn constant_setback(self) -> Option<f64> {
-        match self.size {
-            ChamferSize::Distances([d, _]) if self.stationwise => Some(d),
-            _ => None,
-        }
-    }
+    pub fn constant_setback(self) -> Option<f64> { panic!("not supported in this build (Molding)") }
 
     /// The sizes of the chamfer of `offsets` at `wedge`: its two setbacks.
     ///
@@ -200,30 +129,11 @@ impl ChamferDefinition {
     ///
     /// Those of [`Self::new`] (an offset that is not positive gives a setback that may
     /// not be).
-    pub fn of_offsets(offsets: [f64; 2], wedge: f64) -> Result<Self> {
-        let [r1, r2] = offsets;
-        let (s, c) = det::sin_cos(wedge);
-        Self::new(
-            ChamferSize::Distances([(r2 + r1 * c) / s, (r1 + r2 * c) / s]),
-            wedge,
-        )
-    }
+    pub fn of_offsets(offsets: [f64; 2], wedge: f64) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The setbacks from the edge along supports 1 and 2.
     #[must_use]
-    pub fn setbacks(&self) -> [f64; 2] {
-        match self.size {
-            ChamferSize::Distances(d) => d,
-            ChamferSize::DistanceAngle { distance, angle } => [
-                distance,
-                distance * det::sin(angle) / det::sin(self.wedge + angle),
-            ],
-            ChamferSize::Chord(c) => {
-                let d = c / (2.0 * det::sin(0.5 * self.wedge));
-                [d, d]
-            }
-        }
-    }
+    pub fn setbacks(&self) -> [f64; 2] { panic!("not supported in this build (Molding)") }
 
     /// The signed normal offsets to the intersection of the normals at the two feet.
     /// Each offset is positive towards the other support's setback ray.
@@ -232,29 +142,12 @@ impl ChamferDefinition {
     ///
     /// `InvalidInput` for invalid sizes or a wedge outside `(0, pi)`, a computed setback
     /// that underflows to zero, or a conversion that overflows.
-    pub fn offsets(&self) -> Result<[f64; 2]> {
-        self.validate()?;
-        let [d1, d2] = self.setbacks();
-        let (s, c) = det::sin_cos(self.wedge);
-        let r = [(d2 - d1 * c) / s, (d1 - d2 * c) / s];
-        if !(positive(d1) && positive(d2) && r[0].is_finite() && r[1].is_finite()) {
-            return Err(SolidError::invalid_input(
-                OP,
-                "the chamfer needs finite offsets and positive finite setbacks",
-            ));
-        }
-        Ok(r)
-    }
+    pub fn offsets(&self) -> Result<[f64; 2]> { panic!("not supported in this build (Molding)") }
 
     /// Whether the two radius lengths match this chamfer at its reference wedge.
     /// The tracer carries the direction towards the centre separately from its radius lengths.
     #[must_use]
-    pub fn holds(&self, lengths: [f64; 2]) -> bool {
-        let Ok(r) = self.offsets() else {
-            return false;
-        };
-        lengths.iter().all(|&b| b >= 0.0) && self.matches_offsets(r.map(f64::abs), lengths)
-    }
+    pub fn holds(&self, lengths: [f64; 2]) -> bool { panic!("not supported in this build (Molding)") }
 
     /// Retain the radius lengths the tracer actually used and sign them in the reference wedge.
     pub(crate) fn signed_lengths(&self, lengths: [f64; 2]) -> Result<[f64; 2]> {
@@ -263,45 +156,14 @@ impl ChamferDefinition {
     }
 
     /// A stored constant-offset chord records which side of each setback ray the centre was on.
-    pub(crate) fn holds_signed(&self, offsets: [f64; 2]) -> bool {
-        let Ok(reference) = self.offsets() else {
-            return false;
-        };
-        reference
-            .iter()
-            .zip(offsets)
-            .all(|(&a, b)| a.signum() == b.signum() || (a == 0.0 && b == 0.0))
-            && self.matches_offsets(reference, offsets)
-    }
+    pub(crate) fn holds_signed(&self, offsets: [f64; 2]) -> bool { panic!("not supported in this build (Molding)") }
 
-    pub(super) fn matches_offsets(&self, reference: [f64; 2], measured: [f64; 2]) -> bool {
-        let [d1, d2] = self.setbacks();
-        // The conversion rounds several operations on the setbacks, then divides by sin(wedge).
-        let room = (64.0 * f64::EPSILON * d1 + 64.0 * f64::EPSILON * d2) / det::sin(self.wedge);
-        reference
-            .iter()
-            .zip(measured)
-            .all(|(&a, b)| b.is_finite() && (a - b).abs() <= room)
-    }
+    pub(super) fn matches_offsets(&self, reference: [f64; 2], measured: [f64; 2]) -> bool { panic!("not supported in this build (Molding)") }
 
     /// The chamfer scaled by `factor` (a uniform scale): its lengths scale, its angles
     /// stay.
     #[must_use]
-    pub fn scaled(&self, factor: f64) -> Self {
-        let size = match self.size {
-            ChamferSize::Distances([a, b]) => ChamferSize::Distances([a * factor, b * factor]),
-            ChamferSize::DistanceAngle { distance, angle } => ChamferSize::DistanceAngle {
-                distance: distance * factor,
-                angle,
-            },
-            ChamferSize::Chord(c) => ChamferSize::Chord(c * factor),
-        };
-        Self {
-            size,
-            wedge: self.wedge,
-            stationwise: self.stationwise,
-        }
-    }
+    pub fn scaled(&self, factor: f64) -> Self { panic!("not supported in this build (Molding)") }
 }
 
 #[cfg(test)]

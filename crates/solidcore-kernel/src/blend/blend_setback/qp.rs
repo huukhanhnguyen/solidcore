@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The strictly convex quadratic programmes of a G1 fill's heights (the fork's `sm_SbDualQP`,
 //! `sm_SbDualQPRows`, tangency-labs/smlib 08d4b02, f1d81f4; smlib#104): the dual active-set
 //! method (Goldfarb and Idnani).
@@ -45,11 +48,7 @@ fn at(m: &[f64], i: usize) -> Result<f64> {
 
 /// Row `i` of the row-major `C` with `n` columns: the scans read it as one slice, the
 /// same coefficients in the same order as indexing each.
-fn row_of(cm: &[f64], i: usize, n: usize) -> Result<&[f64]> {
-    let start = i.checked_mul(n).ok_or_else(past_table)?;
-    let end = start.checked_add(n).ok_or_else(past_table)?;
-    cm.get(start..end).ok_or_else(past_table)
-}
+fn row_of(cm: &[f64], i: usize, n: usize) -> Result<&[f64]> { panic!("not supported in this build (Molding)") }
 
 /// The dual method's state (`sm_SbDualQP`'s locals): `J` (`J' G J = I`, turned as
 /// constraints join), the solution, the active rows and their multipliers, and `R`. Kept
@@ -65,59 +64,7 @@ pub(super) struct DualState {
 
 /// `sm_SbDualQP`'s start: `G = L L'`, `J = L^-T` and the unconstrained minimum; `None` where
 /// `G` is not positive definite.
-fn dual_start(gm: &[f64], g: &[f64], n: usize) -> Result<Option<DualState>> {
-    // G = L L', J = L^-T (J' G J = I), J[r n + c] its column c
-    let mut l = vec![0.0; n * n];
-    for j in 0..n {
-        let mut s = at(gm, j * n + j)?;
-        for k in 0..j {
-            s -= at(&l, j * n + k)? * at(&l, j * n + k)?;
-        }
-        if !(s > 0.0) {
-            return Ok(None);
-        }
-        *el_mut(&mut l, j * n + j)? = sqrt(s);
-        for i in j + 1..n {
-            let mut t = at(gm, i * n + j)?;
-            for k in 0..j {
-                t -= at(&l, i * n + k)? * at(&l, j * n + k)?;
-            }
-            *el_mut(&mut l, i * n + j)? = t / at(&l, j * n + j)?;
-        }
-    }
-    let mut jm = vec![0.0; n * n];
-    for c in 0..n {
-        for i in (0..n).rev() {
-            let mut s = if i == c { 1.0 } else { 0.0 };
-            for k in i + 1..n {
-                s -= at(&l, k * n + i)? * at(&jm, k * n + c)?;
-            }
-            *el_mut(&mut jm, i * n + c)? = s / at(&l, i * n + i)?;
-        }
-    }
-    // the unconstrained minimum, y = -J J' g
-    let mut y = vec![0.0; n];
-    {
-        let mut t = vec![0.0; n];
-        for (c, tc) in t.iter_mut().enumerate() {
-            for r in 0..n {
-                *tc += at(&jm, r * n + c)? * at(g, r)?;
-            }
-        }
-        for (r, yr) in y.iter_mut().enumerate() {
-            for (c, &tc) in t.iter().enumerate() {
-                *yr -= at(&jm, r * n + c)? * tc;
-            }
-        }
-    }
-    Ok(Some(DualState {
-        jm,
-        y,
-        active: Vec::new(),
-        u: Vec::new(),
-        rm: vec![0.0; n * n],
-    }))
-}
+fn dual_start(gm: &[f64], g: &[f64], n: usize) -> Result<Option<DualState>> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbDualQP`'s steps from `st`, over the rows `C y >= b` (`C` `m x n`, row-major); `rounding`
 /// takes a row as violated only past its own rounding bound ([`violation`]).
@@ -131,191 +78,7 @@ fn dual_run(
     tol: f64,
     rounding: bool,
     steps: &mut usize,
-) -> Result<QpOutcome> {
-    let DualState {
-        jm,
-        y,
-        active,
-        u,
-        rm,
-    } = st;
-    let mut d = vec![0.0; n];
-    let mut z = vec![0.0; n];
-    let mut r = vec![0.0; n];
-    let slack = |y: &[f64], i: usize| -> Result<f64> {
-        let ci = row_of(cm, i, n)?;
-        let mut s = -at(b, i)?;
-        for (&c, &yk) in ci.iter().zip(y) {
-            s += c * yk;
-        }
-        Ok(s)
-    };
-    let givens = |a: &mut f64, b: &mut f64| -> (f64, f64) {
-        let h = det::hypot(*a, *b);
-        if h == 0.0 {
-            return (1.0, 0.0);
-        }
-        let (cs, sn) = (*a / h, *b / h);
-        *a = h;
-        *b = 0.0;
-        (cs, sn)
-    };
-    let max_steps = 50 * (m + n) + 1000;
-    for _ in 0..max_steps {
-        *steps = steps.saturating_add(1);
-        let mut p = m;
-        let mut worst = -tol;
-        for i in 0..m {
-            let s = if rounding {
-                violation(cm, b, y, i, n)?
-            } else {
-                slack(y, i)?
-            };
-            if s < worst {
-                worst = s;
-                p = i;
-            }
-        }
-        if p == m {
-            return Ok(QpOutcome::Solved(y.clone()));
-        }
-        let mut up = 0.0;
-        loop {
-            let q = active.len();
-            for (c, dc) in d.iter_mut().enumerate() {
-                let mut s = 0.0;
-                for k in 0..n {
-                    s += at(jm, k * n + c)? * at(cm, p * n + k)?;
-                }
-                *dc = s;
-            }
-            // the step in y, z = J2 d2, and in the multipliers, r = R^-1 d1
-            let mut dz = 0.0;
-            for (k, zk) in z.iter_mut().enumerate() {
-                let mut s = 0.0;
-                for c in q..n {
-                    s += at(jm, k * n + c)? * at(&d, c)?;
-                }
-                *zk = s;
-                dz = smax(dz, s.abs());
-            }
-            for i in (0..q).rev() {
-                let mut s = at(&d, i)?;
-                for j in i + 1..q {
-                    s -= at(rm, i * n + j)? * at(&r, j)?;
-                }
-                *el_mut(&mut r, i)? = s / at(rm, i * n + i)?;
-            }
-            let mut t1 = f64::INFINITY;
-            let mut drop = q;
-            for k in 0..q {
-                let (rk, uk) = (at(&r, k)?, at(u, k)?);
-                if rk > 0.0 && uk / rk < t1 {
-                    t1 = uk / rk;
-                    drop = k;
-                }
-            }
-            let mut zn = 0.0;
-            for (k, &zk) in z.iter().enumerate() {
-                zn += zk * at(cm, p * n + k)?;
-            }
-            let t2 = if dz > 1.0e-14 && zn > 0.0 {
-                -slack(y, p)? / zn
-            } else {
-                f64::INFINITY
-            };
-            let t = smin(t1, t2);
-            if t == f64::INFINITY {
-                // no step: n_p = N_A r (z = 0) with every r_k <= 0. For any feasible y,
-                // n_p . y = sum r_k n_k . y <= sum r_k b_k: proven infeasible when b_p
-                // exceeds that (checked here on the rows themselves, not trusted from the
-                // factors)
-                if !(dz <= 1.0e-14) {
-                    return Ok(QpOutcome::Infeasible { proven: false });
-                }
-                let (mut resid, mut scale, mut bound) = (0.0, 1.0, 0.0);
-                for k in 0..n {
-                    let mut s = at(cm, p * n + k)?;
-                    for (a, &act) in active.iter().enumerate() {
-                        s -= at(&r, a)? * at(cm, act * n + k)?;
-                    }
-                    resid = smax(resid, s.abs());
-                }
-                for (a, &act) in active.iter().enumerate() {
-                    bound += at(&r, a)? * at(b, act)?;
-                    scale = smax(scale, at(&r, a)?.abs());
-                }
-                let bp = at(b, p)?;
-                let proven = resid <= 1.0e-9 * scale && bp - bound > 1.0e-9 * (scale + bp.abs());
-                return Ok(QpOutcome::Infeasible { proven });
-            }
-            if t2 != f64::INFINITY {
-                for (yk, &zk) in y.iter_mut().zip(&z) {
-                    *yk += t * zk;
-                }
-            }
-            for (uk, &rk) in u.iter_mut().zip(&r) {
-                *uk -= t * rk;
-            }
-            up += t;
-            if t2 != f64::INFINITY && t == t2 {
-                // p joins: d[q + 1 ..] rotated into d[q], J's columns alike
-                let mut j = n.checked_sub(1).ok_or_else(past_table)?;
-                while j > q {
-                    let (mut dj1, mut dj) = (at(&d, j - 1)?, at(&d, j)?);
-                    let (cs, sn) = givens(&mut dj1, &mut dj);
-                    *el_mut(&mut d, j - 1)? = dj1;
-                    *el_mut(&mut d, j)? = dj;
-                    for k in 0..n {
-                        let (a, bb) = (at(jm, k * n + j - 1)?, at(jm, k * n + j)?);
-                        *el_mut(jm, k * n + j - 1)? = cs * a + sn * bb;
-                        *el_mut(jm, k * n + j)? = -sn * a + cs * bb;
-                    }
-                    j -= 1;
-                }
-                if !(at(&d, q)?.abs() > 1.0e-14) {
-                    return Ok(QpOutcome::Infeasible { proven: false });
-                }
-                for i in 0..=q {
-                    *el_mut(rm, i * n + q)? = at(&d, i)?;
-                }
-                active.push(p);
-                u.push(up);
-                break;
-            }
-            // drop leaves: its column out of R, R made triangular again by rotations of its
-            // rows (J's columns alike)
-            if drop >= active.len() {
-                return Err(past_table());
-            }
-            active.remove(drop);
-            u.remove(drop);
-            for i in 0..q {
-                for j in drop..q.saturating_sub(1) {
-                    *el_mut(rm, i * n + j)? = at(rm, i * n + j + 1)?;
-                }
-                *el_mut(rm, i * n + q - 1)? = 0.0;
-            }
-            for j in drop..q.saturating_sub(1) {
-                let (mut a, mut bb) = (at(rm, j * n + j)?, at(rm, (j + 1) * n + j)?);
-                let (cs, sn) = givens(&mut a, &mut bb);
-                *el_mut(rm, j * n + j)? = a;
-                *el_mut(rm, (j + 1) * n + j)? = 0.0;
-                for k in j + 1..q.saturating_sub(1) {
-                    let (x1, x2) = (at(rm, j * n + k)?, at(rm, (j + 1) * n + k)?);
-                    *el_mut(rm, j * n + k)? = cs * x1 + sn * x2;
-                    *el_mut(rm, (j + 1) * n + k)? = -sn * x1 + cs * x2;
-                }
-                for k in 0..n {
-                    let (x1, x2) = (at(jm, k * n + j)?, at(jm, k * n + j + 1)?);
-                    *el_mut(jm, k * n + j)? = cs * x1 + sn * x2;
-                    *el_mut(jm, k * n + j + 1)? = -sn * x1 + cs * x2;
-                }
-            }
-        }
-    }
-    Ok(QpOutcome::Infeasible { proven: false })
-}
+) -> Result<QpOutcome> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbDualQP`: the strictly convex quadratic programme `min 1/2 y' G y + g' y` subject to
 /// `C y >= b`, by the dual active-set method (from the unconstrained minimum, adding the
@@ -341,18 +104,7 @@ pub(super) fn dual_qp(
 /// Row `i`'s slack `C_i y - b_i` past its own rounding bound: the slack plus
 /// `(n + 1) eps (sum_k |C_ik y_k| + |b_i|)`, the bound of its dot product's rounding. Negative
 /// only where the row is violated by more than its rounding can account for.
-fn violation(cm: &[f64], b: &[f64], y: &[f64], i: usize, n: usize) -> Result<f64> {
-    let ci = row_of(cm, i, n)?;
-    let bi = at(b, i)?;
-    let mut s = -bi;
-    let mut size = bi.abs();
-    for (&c, &yk) in ci.iter().zip(y) {
-        let t = c * yk;
-        s += t;
-        size += t.abs();
-    }
-    Ok(s + (n + 1) as f64 * f64::EPSILON * size)
-}
+fn violation(cm: &[f64], b: &[f64], y: &[f64], i: usize, n: usize) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// Constraints addressed by stable slots, including slots that contain no row.
 ///
@@ -382,37 +134,7 @@ pub(super) trait QpRows {
         tol: f64,
         taken: &[bool],
         native: bool,
-    ) -> Result<Vec<(f64, usize)>> {
-        let mut out = Vec::new();
-        let mut row = Vec::new();
-        for slot in 0..self.slot_count() {
-            if *taken.get(slot).ok_or_else(past_table)? {
-                continue;
-            }
-            let Some(b) = self.row(slot, &mut row)? else {
-                continue;
-            };
-            if row.len() != y.len() {
-                return Err(past_table());
-            }
-            let mut slack = -b;
-            let mut size = b.abs();
-            for (&c, &yk) in row.iter().zip(y) {
-                let t = c * yk;
-                slack += t;
-                if native {
-                    size += t.abs();
-                }
-            }
-            if native {
-                slack += (y.len() + 1) as f64 * f64::EPSILON * size;
-            }
-            if slack < -tol {
-                out.push((slack, slot));
-            }
-        }
-        Ok(out)
-    }
+    ) -> Result<Vec<(f64, usize)>> { panic!("not supported in this build (Molding)") }
 }
 
 /// Dense constraints for margin probes and stored-versus-generated comparisons.
@@ -429,15 +151,7 @@ impl QpRows for DenseRows<'_> {
         self.m
     }
 
-    fn row(&self, slot: usize, scratch: &mut Vec<f64>) -> Result<Option<f64>> {
-        self.builds.set(self.builds.get().saturating_add(1));
-        let start = slot.checked_mul(self.n).ok_or_else(past_table)?;
-        let end = start.checked_add(self.n).ok_or_else(past_table)?;
-        let row = self.c.get(start..end).ok_or_else(past_table)?;
-        scratch.clear();
-        scratch.extend_from_slice(row);
-        Ok(Some(at(self.b, slot)?))
-    }
+    fn row(&self, slot: usize, scratch: &mut Vec<f64>) -> Result<Option<f64>> { panic!("not supported in this build (Molding)") }
 
     fn rows_built(&self) -> usize {
         self.builds.get()
@@ -480,23 +194,7 @@ pub(super) fn dual_qp_rows_with_stats(
     tol: f64,
     native: bool,
     stats: &mut QpStats,
-) -> Result<QpOutcome> {
-    dual_qp_source(
-        gm,
-        g,
-        &DenseRows {
-            c: cm,
-            b,
-            n,
-            m,
-            builds: Cell::new(0),
-        },
-        n,
-        tol,
-        native,
-        stats,
-    )
-}
+) -> Result<QpOutcome> { panic!("not supported in this build (Molding)") }
 
 /// Solve a programme while holding only selected constraint rows. Stable source slots
 /// preserve the dense programme's violation ordering even when some slots are skipped.
@@ -509,14 +207,7 @@ pub(super) fn dual_qp_source(
     tol: f64,
     native: bool,
     stats: &mut QpStats,
-) -> Result<QpOutcome> {
-    let before = rows.rows_built();
-    let result = dual_qp_source_inner(gm, g, rows, n, tol, native, stats);
-    stats.rows_built = stats
-        .rows_built
-        .saturating_add(rows.rows_built().saturating_sub(before));
-    result
-}
+) -> Result<QpOutcome> { panic!("not supported in this build (Molding)") }
 
 fn dual_qp_source_inner(
     gm: &[f64],
@@ -526,74 +217,7 @@ fn dual_qp_source_inner(
     tol: f64,
     native: bool,
     stats: &mut QpStats,
-) -> Result<QpOutcome> {
-    const BLOCK: usize = 2000;
-    let mut taken = vec![false; rows.slot_count()];
-    let mut set: Vec<usize> = Vec::new();
-    // y at the unconstrained minimum: the empty set's solution
-    let Some(mut state) = dual_start(gm, g, n)? else {
-        // SER: the empty programme's status (SM_ERR_INVALID_INPUT; with no rows it is
-        // never infeasible)
-        return Ok(QpOutcome::NotDefinite);
-    };
-    // The unconstrained programme completes one feasibility scan with no rows.
-    stats.steps = stats.steps.saturating_add(1);
-    let mut y = state.y.clone();
-    let mut sc: Vec<f64> = Vec::new();
-    let mut sb: Vec<f64> = Vec::new();
-    let mut row = Vec::new();
-    for _ in 0..200 {
-        let mut violated = rows.violated(&y, tol, &taken, native)?;
-        if violated.is_empty() {
-            return Ok(QpOutcome::Solved(y));
-        }
-        let take = BLOCK.min(violated.len());
-        // the pairs' order (slack, then row) is total on distinct rows
-        violated.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        for &(_, i) in violated.iter().take(take) {
-            *el_mut(&mut taken, i)? = true;
-            set.push(i);
-            let b = rows.row(i, &mut row)?.ok_or_else(past_table)?;
-            if row.len() != n {
-                return Err(past_table());
-            }
-            sc.extend_from_slice(&row);
-            sb.push(b);
-        }
-        stats.peak_rows_held = stats.peak_rows_held.max(set.len());
-        let outcome = if native {
-            dual_run(
-                &mut state,
-                &sc,
-                &sb,
-                n,
-                set.len(),
-                tol,
-                true,
-                &mut stats.steps,
-            )?
-        } else {
-            let Some(mut fresh) = dual_start(gm, g, n)? else {
-                return Ok(QpOutcome::NotDefinite);
-            };
-            dual_run(
-                &mut fresh,
-                &sc,
-                &sb,
-                n,
-                set.len(),
-                tol,
-                false,
-                &mut stats.steps,
-            )?
-        };
-        match outcome {
-            QpOutcome::Solved(next) => y = next,
-            other => return Ok(other),
-        }
-    }
-    Ok(QpOutcome::Infeasible { proven: false })
-}
+) -> Result<QpOutcome> { panic!("not supported in this build (Molding)") }
 
 #[cfg(test)]
 mod tests {

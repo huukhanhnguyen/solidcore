@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): this file was edited for the
+// `joins_lie_on_faces` flag, which skips the end-of-operation `Stitch::finish_joins` covers for a capped
+// linear sweep. The original file is in the upstream solidcore repository; see NOTICE.
 //! Stitching coincident topology, part 2: the general stitch driver (`DoStitching`),
 //! the goal-directed solid and shell stitches, the one-list vertex pairing and the
 //! splitting of edges at nearby vertices.

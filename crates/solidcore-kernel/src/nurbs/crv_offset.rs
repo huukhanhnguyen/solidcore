@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! Offset of a planar NURBS curve by point sampling, interpolation and knot removal.
 //!
 //! Upstream: `source/SMLib/src/NL_CrvOffset.cpp` (only `N_CrvOffsetPtSampling`; the
@@ -81,14 +84,7 @@ pub const MAX_OFFSET_SAMPLES_ANY: isize = 1 << 17;
 /// stays below `8 (2 deg OFFSET_SAMPLE_SLACK)^2` on average); a pole or a cusp of the
 /// offset drives `Muu`, and so the count, far beyond it.
 #[must_use]
-pub fn offset_sample_bound(segments: usize, floor: isize) -> isize {
-    let scaled = isize::try_from(segments)
-        .ok()
-        .and_then(|n| n.checked_mul(floor))
-        .and_then(|n| n.checked_mul(OFFSET_SAMPLE_SLACK))
-        .unwrap_or(isize::MAX);
-    scaled.clamp(MAX_OFFSET_SAMPLES, MAX_OFFSET_SAMPLES_ANY)
-}
+pub fn offset_sample_bound(segments: usize, floor: isize) -> isize { panic!("not supported in this build (Molding)") }
 
 /// Upstream `NL_UNITSPAN`.
 const UNIT_SPAN: Interval = Interval::new(0.0, 1.0);
@@ -107,12 +103,7 @@ pub enum OffsetParam {
 impl OffsetParam {
     /// The upstream flag value (`NL_INHERITED = 4`).
     #[must_use]
-    pub fn flag(self) -> i32 {
-        match self {
-            OffsetParam::Fit(m) => m.flag(),
-            OffsetParam::Inherited => 4,
-        }
-    }
+    pub fn flag(self) -> i32 { panic!("not supported in this build (Molding)") }
 }
 
 /// A sample count upstream's `NL_INDEX` arithmetic cannot represent.
@@ -182,207 +173,7 @@ impl Curve {
         par: OffsetParam,
         tol: f64,
         cancel: Option<&crate::kernel::CancelToken>,
-    ) -> Result<Curve> {
-        check_short_degree(deg, OP)?;
-
-        // Get curve type.
-        let typ = self.get_type(MODEL_TOL)?;
-
-        let twod = !self.is_3d();
-
-        match typ {
-            // Offset line.
-            CurveType::Line { start, dir } => {
-                let dd = b.cross(dir);
-                let (dd, _) = normalize(dd)?;
-                let mut q = start;
-                blend_pt(&mut q, d, dd);
-                let mut cur_q = line_from_pt_and_vector(q, dir)?;
-                if twod {
-                    cur_q.to_2d();
-                }
-                return Ok(cur_q);
-            }
-            // Offset circle.
-            CurveType::Circle {
-                center,
-                x_axis,
-                y_axis,
-                radius,
-                angle,
-                ..
-            } => {
-                let ctp = match deg {
-                    4 => ConicType::Quartic,
-                    5 => ConicType::Quintic,
-                    _ => ConicType::Quadratic,
-                };
-                let arc = Arc {
-                    center,
-                    x: x_axis,
-                    y: y_axis,
-                    r: radius + d,
-                    start: 0.0,
-                    end: angle,
-                };
-                let mut cur_q = circ_arc(&arc, ctp)?;
-                if twod {
-                    cur_q.to_2d();
-                }
-                return Ok(cur_q);
-            }
-            CurveType::FreeForm => {}
-        }
-
-        // Offset free-form curve.
-        let up = self.knots();
-        let mp = sx(self.m(), OP)?;
-        check_short_degree(self.degree(), OP)?;
-        let p = sx(self.degree(), OP)?;
-
-        // Initialize.
-        let exp = if deg == 1 { 0.5 } else { 0.34 };
-
-        if float_op_is_bad(1.0, tol, FloatOp::Division) {
-            return Err(SolidError::nurbs(OP, NurbsFailure::Numerical));
-        }
-
-        let mut f1 = 1.0 / tol;
-        f1 = det::powf(f1, exp);
-        let f2 = 2.0 * deg as f64;
-
-        let (b, _) = normalize(b)?;
-
-        // Get Bezier segments.
-        let mut bez = self.decompose_bez()?;
-
-        // Get number of sampling points.
-        let mut nu: Vec<isize> = Vec::with_capacity(bez.len());
-        let mut mu: isize = 0;
-        for seg in &mut bez {
-            seg.reparam_to_interval(UNIT_SPAN)?;
-            let muu = seg.offset_max_2nd_deriv(d, b)?;
-            let num = 0.125 * muu;
-            let s = num.sqrt();
-            let gro = max2(f2, s);
-            let mut del = f1 * gro;
-            del = del.ceil();
-            let c = count(del)?;
-            nu.push(c);
-            mu = mu.checked_add(c).ok_or_else(unrepresentable)?;
-        }
-        // HANG-44: the input-scaled bound, from `del` without the curvature term.
-        if mu > MAX_OFFSET_SAMPLES && mu > offset_sample_bound(bez.len(), count((f1 * f2).ceil())?)
-        {
-            return Err(SolidError::InvalidInput {
-                operation: OP,
-                reason: TOO_MANY_SAMPLES_REASON,
-            });
-        }
-
-        // Compute parameters.
-        let mut u: Vec<f64> = storage(mu, OP)?;
-        let mut ul = get(up, p, OP)?;
-        let mut i = p + 1;
-        let mut j: isize = 0;
-        set(&mut u, 0, ul, OP)?;
-        let mut l: isize = 0;
-
-        while i < mp {
-            while i < mp && get(up, i, OP)? == get(up, i + 1, OP)? {
-                i += 1;
-            }
-            let ur = get(up, i, OP)?;
-            let nj = get(&nu, j, OP)?;
-            let uinc = (ur - ul) / nj as f64;
-            for k in 1..nj {
-                l += 1;
-                set(&mut u, l, ul + k as f64 * uinc, OP)?;
-            }
-            l += 1;
-            set(&mut u, l, ur, OP)?;
-            ul = ur;
-            i += 1;
-            j += 1;
-        }
-
-        // Sample curve.
-        let mut pts: Vec<Vec3> = storage(mu, OP)?;
-        for i in 0..=mu {
-            if let Some(token) = cancel {
-                token.check(OP)?;
-            }
-            let (q, ts) = self.eval_tangent(get(&u, i, OP)?, Side::Left)?;
-            let n = b.cross(ts);
-            set(&mut pts, i, pt_along_vector(q, d, n), OP)?;
-        }
-
-        // Get knot vector.
-        if let OffsetParam::Fit(m) = par {
-            u = param_values(&pts, m)?;
-        }
-        let knu = if tangents {
-            knot_vector_end_derivs(&u, deg)?
-        } else {
-            interp_knot_vector(&u, deg)?
-        };
-        let knt = KnotVector::from_slice(&knu)?;
-
-        // Interpolate points.
-        let mut cur_q = if tangents {
-            // Get end tangents.
-            let up0 = get(up, 0, OP)?;
-            let upm = get(up, mp, OP)?;
-            let cd = self.derivs(up0, Side::Left, 1)?;
-            let mut ts = get(&cd, 1, OP)?;
-            let cd = self.derivs(upm, Side::Left, 1)?;
-            let mut te = get(&cd, 1, OP)?;
-
-            if par != OffsetParam::Inherited {
-                // Adjust magnitudes.
-                let del = dist_polygon(&pts);
-                ts = normalize(ts)?.0;
-                te = normalize(te)?.0;
-                ts = Vec3::new(del * ts.x, del * ts.y, del * ts.z);
-                te = Vec3::new(del * te.x, del * te.y, del * te.z);
-            }
-
-            interp_knots_and_derivs(&pts, &u, &knt, deg, ts, te)?
-        } else {
-            interp_given_params(&pts, &u, &knt, deg)?
-        };
-
-        if twod {
-            cur_q.to_2d();
-        }
-
-        // Remove knots.
-        let der = usize::from(tangents && deg == 2);
-        cur_q = cur_q.remove_knots_deriv_constraints_cancellable(
-            tol,
-            ConstrainedEnds::Both,
-            der,
-            cancel,
-        )?;
-
-        // Compact output curve.
-        let (n, _) = cur_q.array_sizes();
-        if sx(n, OP)? < mu {
-            cur_q.compress();
-        }
-
-        // Rescale knot vector if necessary.
-        if par != OffsetParam::Inherited {
-            let uq = cur_q.knots();
-            let mq = sx(cur_q.m(), OP)?;
-            let (up0, upm) = (get(up, 0, OP)?, get(up, mp, OP)?);
-            if up0 != get(uq, 0, OP)? || upm != get(uq, mq, OP)? {
-                cur_q.reparam_to_interval(Interval::new(up0, upm))?;
-            }
-        }
-
-        Ok(cur_q)
-    }
+    ) -> Result<Curve> { panic!("not supported in this build (Molding)") }
 }
 
 #[cfg(test)]

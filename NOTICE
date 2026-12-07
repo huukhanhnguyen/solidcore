@@ -28,3 +28,14 @@ Modifications: the C++ sources were translated to Rust and restructured (arena
 topology, typed ids, error values instead of status codes, explicit kernel
 state instead of a global context). Each ported Rust file names the upstream
 file(s) it derives from in its header.
+
+Molding fork
+This fork of solidcore is maintained for the Molding product. It is a derivative work of solidcore and, through it,
+of USD BRep; all notices above are unchanged. Files changed in this fork carry a notice at the top stating that they
+were changed. The changes: (1) in the files under crates/solidcore-kernel/src that carry the notice "function bodies
+in this file were replaced by panic!", function bodies that only offset, blend, ball-patch and volume-deformation
+code use were replaced by `panic!("not supported in this build (Molding)")`; (2) edits marked `Not upstream (Molding)`
+or `Not upstream` in solidcore-convert/src/brep.rs, solidcore-kernel/src/surface/extend.rs,
+surface/procedural_blend.rs, surface/procedural_blend/convert.rs, heal/stitch/p1.rs, heal/stitch/p2.rs and
+topology/brep/p4.rs. This fork is not affiliated with or endorsed by NVIDIA or the solidcore contributors. The Apache
+License, Version 2.0 (LICENSE) applies to these changes.

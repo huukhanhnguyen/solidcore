@@ -1,3 +1,5 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): this file was edited at the places marked
+// `Not upstream (Molding)`. The original file is in the upstream solidcore repository; see NOTICE.
 //! The record's B-rep and the kernel's, both ways: the record's lists laid out as the kernel's
 //! B-rep data ([`BrepData`]) and built ([`to_kernel`]), and a kernel body read back as the record
 //! ([`to_record`]). What is done here is index mapping and field copies: regions and shells and

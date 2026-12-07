@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! Implicit offset curves: a base curve moved a constant distance along the unit
 //! binormal `C'(t) x N` of a fixed offset-plane normal `N` (`SmOffsetCurve`).
 //!
@@ -98,15 +101,7 @@ const OP_WRITE: &str = "curve::offset_curve::OffsetCurve::write_to_db";
 
 /// The unit binormal derivatives failed for a binormal `unitize` accepted: they refuse only
 /// the binormals it refuses, so this is the kernel's fault.
-fn binormal_defect() -> SolidError {
-    SolidError::curve(
-        OP_EVAL,
-        CurveFailure::Defect {
-            why: "the unit binormal derivatives failed for a binormal that unitized, and they \
-                  refuse only the binormals unitizing refuses",
-        },
-    )
-}
+fn binormal_defect() -> SolidError { panic!("not supported in this build (Molding)") }
 
 /// Derivatives [`OffsetCurve::evaluate`] computes (`clMaxDerivs`).
 const MAX_DERIVS: usize = 3;
@@ -160,60 +155,16 @@ impl Clone for OffsetCurve {
     /// it upstream dereferences the null base (undefined), so it is not modelled. An
     /// owned base without a `Copy` (a Hermite curve) is left sharing the base upstream
     /// and deleted twice; the port clones it instead, as [`OffsetCurve::copy`] documents.
-    fn clone(&self) -> Self {
-        let base = match &self.base {
-            Some(b) if self.owns_curve == 0 => Some(Box::new(b.clone_exact_bounded())),
-            b => b.clone(),
-        };
-        Self {
-            dim: self.dim,
-            base,
-            normal: self.normal,
-            distance: self.distance,
-            interval: self.interval,
-            reversed: self.reversed,
-            owns_curve: i32::from(self.owns_curve != 0),
-            base_linked: false,
-        }
-    }
+    fn clone(&self) -> Self { panic!("not supported in this build (Molding)") }
 }
 
 impl OffsetCurve {
     /// Exact evaluation copy after the caller validates the geometry depth.
-    pub(crate) fn clone_exact_bounded(&self) -> Self {
-        Self {
-            dim: self.dim,
-            base: self
-                .base
-                .as_deref()
-                .map(|c| Box::new(c.clone_exact_bounded())),
-            normal: self.normal,
-            distance: self.distance,
-            interval: self.interval,
-            reversed: self.reversed,
-            owns_curve: self.owns_curve,
-            base_linked: self.base_linked,
-        }
-    }
+    pub(crate) fn clone_exact_bounded(&self) -> Self { panic!("not supported in this build (Molding)") }
 
     /// An exact evaluation copy, retaining raw flags and the base curve's owner.
     /// `depth` is the base's depth in the shared `MAX_GEOMETRY_NESTING` (32) geometry traversal.
-    pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
-        Ok(Self {
-            dim: self.dim,
-            base: self
-                .base
-                .as_deref()
-                .map(|c| c.clone_for_evaluation_depth(depth).map(Box::new))
-                .transpose()?,
-            normal: self.normal,
-            distance: self.distance,
-            interval: self.interval,
-            reversed: self.reversed,
-            owns_curve: self.owns_curve,
-            base_linked: self.base_linked,
-        })
-    }
+    pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// `SmOffsetCurve_TYPE` (`CURV_BASE_TYPE + 36`).
     pub const TYPE: i64 = OFFSET_CURVE_TYPE;
@@ -233,38 +184,13 @@ impl OffsetCurve {
         normal: Vec3,
         distance: f64,
         owns_curve: bool,
-    ) -> Result<Self> {
-        check_geometry_nesting(NestedGeometry::Curve(&base), 1, OP_BASE)?;
-        Ok(Self {
-            dim,
-            base: Some(Box::new(base)),
-            // SE(m_vOffsetPlaneNorm.Unitize()): status ignored
-            normal: normal.unitize_or_z(),
-            distance,
-            interval,
-            reversed: 0,
-            owns_curve: i32::from(owns_curve),
-            // if ( m_bOwnsCurve == TRUE ) { m_pCurve->SetOwner(this) ; }
-            base_linked: owns_curve,
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The empty curve built for reading (`SmOffsetCurve()`): dimension 3, no base
     /// curve, uninitialised normal, distance `SM_UNDEF_DOUBLE`, an "inside out"
     /// interval and `UNSURE` flags.
     #[must_use]
-    pub const fn empty() -> Self {
-        Self {
-            dim: 3,
-            base: None,
-            normal: Vec3::UNDEF,
-            distance: UNDEF_DOUBLE,
-            interval: Extent1d::new(),
-            reversed: UNSURE,
-            owns_curve: UNSURE,
-            base_linked: false,
-        }
-    }
+    pub const fn empty() -> Self { panic!("not supported in this build (Molding)") }
 
     /// `Copy` (the copy constructor): an equal offset curve. An owned base curve
     /// (`TRUE` or `UNSURE`) is copied and owned by the copy; a borrowed one is shared
@@ -275,22 +201,7 @@ impl OffsetCurve {
     ///
     /// Those of `Curve::clone_for_evaluation` on a borrowed base curve (geometry
     /// nested too deeply).
-    pub fn copy(&self) -> Result<Self> {
-        let base = match &self.base {
-            Some(b) if self.owns_curve == 0 => Some(Box::new(b.clone_for_evaluation()?)),
-            b => b.clone(),
-        };
-        Ok(Self {
-            dim: self.dim,
-            base,
-            normal: self.normal,
-            distance: self.distance,
-            interval: self.interval,
-            reversed: self.reversed,
-            owns_curve: i32::from(self.owns_curve != 0),
-            base_linked: false,
-        })
-    }
+    pub fn copy(&self) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// Image-space dimension (`GetDim`).
     #[must_use]
@@ -343,11 +254,7 @@ impl OffsetCurve {
 
     /// The base curve, or `SM_ERR_NULL_POINTER` for an empty curve (upstream
     /// dereferences a null pointer).
-    fn base(&self) -> Result<&Curve> {
-        self.base
-            .as_deref()
-            .ok_or_else(|| SolidError::curve(OP_BASE, CurveFailure::OffsetWithoutBase))
-    }
+    fn base(&self) -> Result<&Curve> { panic!("not supported in this build (Molding)") }
 
     /// `operator==`: same dimension, equal base curves, normals and intervals, offset
     /// distances within the scaled zero and the same reversal flag.
@@ -355,29 +262,7 @@ impl OffsetCurve {
     /// # Errors
     ///
     /// Those of [`Curve::approx_eq`] on the base curves.
-    pub fn approx_eq(&self, k: &Kernel, other: &Self) -> Result<bool> {
-        // low work
-        if core::ptr::eq(self, other) {
-            return Ok(true);
-        }
-
-        // first check the base (SmCurve::operator==: same type, same dimension)
-        if self.dim != other.dim {
-            return Ok(false);
-        }
-
-        // check equivalence of these objects
-        let bases = match (&self.base, &other.base) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.approx_eq(k, b)?,
-            _ => false,
-        };
-        Ok(bases
-            && self.normal.approx_eq(other.normal)
-            && is_zero(self.distance - other.distance)
-            && self.interval.are_same(&other.interval)
-            && self.reversed == other.reversed)
-    }
+    pub fn approx_eq(&self, k: &Kernel, other: &Self) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
     /// The natural interval (`GetNaturalInterval`): the curve interval.
     #[must_use]
@@ -387,13 +272,7 @@ impl OffsetCurve {
 
     /// The parameter on the base curve (mirrored within the interval when
     /// reversed).
-    fn base_parameter(&self, t: f64) -> f64 {
-        if self.reversed != 0 {
-            self.interval.min() + self.interval.max() - t
-        } else {
-            t
-        }
-    }
+    fn base_parameter(&self, t: f64) -> f64 { panic!("not supported in this build (Molding)") }
 
     /// Position and derivatives `0..=num_derivs` at `t` (`Evaluate`). Up to three
     /// derivatives are computed, higher ones are zero. With `non_zero_tangents` a
@@ -413,187 +292,7 @@ impl OffsetCurve {
         num_derivs: usize,
         from_left: bool,
         non_zero_tangents: bool,
-    ) -> Result<Vec<Vec3>> {
-        // The output holds `num_derivs + 1` vectors: bound the caller's order.
-        crate::curve::check_eval_derivs(num_derivs, OP_EVAL)?;
-        let base = self.base()?;
-        let mut from_left = from_left;
-
-        // Adjust parameter if reversed: mirror within the interval.
-        let mut t = self.base_parameter(input_t);
-        // A failure names this parameter, not the finite-difference retry's.
-        let at = t;
-
-        // If offset dist is zero, just evaluate base curve (upstream does not return
-        // here: the result is overwritten below).
-        if self.distance.abs() < EFF_ZERO {
-            base.evaluate(k, t, num_derivs, from_left, true)?;
-        }
-
-        // init output.
-        let mut out = vec![Vec3::new(0.0, 0.0, 0.0); num_derivs + 1];
-
-        // How many can we actually calculate: 3.
-        let num_calc = num_derivs.min(MAX_DERIVS);
-
-        // Eval base curve: one more deriv than we need.
-        let mut pv = [Vec3::UNDEF; MAX_DERIVS + 2];
-        if is_zero(t - self.interval.max()) {
-            from_left = false;
-        }
-        let ev = base.evaluate(k, t, num_calc + 1, from_left, true)?;
-        for (dst, src) in pv.iter_mut().zip(ev) {
-            *dst = src;
-        }
-
-        // Check for zero 1st deriv.
-        if pv[1].length_squared() < EFF_ZERO_SQ {
-            let mut sign = 1.0;
-            if t > self.interval.max() - EFF_ZERO_SQRT * self.interval.length() {
-                sign = -1.0;
-                t -= EFF_ZERO_SQRT * self.interval.length();
-            } else {
-                t += EFF_ZERO_SQRT * self.interval.length();
-            }
-            let mut pv2 = [Vec3::UNDEF; 4];
-            let ev2 = base.evaluate(k, t, num_calc, from_left, true)?;
-            for (dst, src) in pv2.iter_mut().zip(ev2) {
-                *dst = src;
-            }
-            pv[1] = (pv2[0] - pv[0]) / (sign * EFF_ZERO_SQRT * self.interval.length());
-            if num_calc > 1 {
-                pv[2] = (pv2[1] - pv[1]) / (sign * EFF_ZERO_SQRT * self.interval.length());
-            }
-            if num_calc > 2 {
-                pv[3] = (pv2[2] - pv[2]) / (sign * EFF_ZERO_SQRT * self.interval.length());
-            }
-
-            if pv[1].length_squared() < EFF_ZERO_SQ {
-                return Err(SolidError::curve(
-                    OP_EVAL,
-                    CurveFailure::NoOffsetDirection { t: at },
-                ));
-            }
-        } // end zero-1st-deriv check.
-
-        // Here we have a usable first derivative.
-
-        // Offset curve is defined as:   O(t) = C(t) + D * UB(t)
-        // where UB(t) is unitized binormal of C at t.
-
-        // Position:
-        let bin = pv[1].cross(self.normal); // Bin is right hand side of curve
-        let ubin = bin.unitize()?;
-        let p0 = pv[0] + ubin * self.distance;
-        if let Some(o) = out.get_mut(0) {
-            *o = p0;
-        }
-
-        if num_calc < 1 {
-            return Ok(out);
-        }
-
-        // Derivatives: call only one of the UnitizedDerivative methods.
-        let mut ubin_t = Vec3::UNDEF;
-        let mut ubin_tt = Vec3::UNDEF;
-        let mut ubin_ttt = Vec3::UNDEF;
-        if num_calc == 1 {
-            let bin_t = pv[2].cross(self.normal);
-            ubin_t = bin.unitized_derivative(bin_t);
-        } else if num_calc == 2 {
-            let bin_t = pv[2].cross(self.normal);
-            let bin_tt = pv[3].cross(self.normal);
-            // `unitize` above refused |bin|^2 < EFF_ZERO_SQ; the helpers fail only for
-            // |bin| < EFF_ZERO, the same binormals (sqrt is monotone and
-            // sqrt(EFF_ZERO_SQ) == EFF_ZERO), so neither fails here. Kept an error, as on
-            // main, so no path returns unchecked derivatives.
-            let [a, b] = bin
-                .unitized_derivative2(bin_t, bin_tt)
-                .map_err(|_| binormal_defect())?;
-            ubin_t = a;
-            ubin_tt = b;
-        } else if num_calc == 3 {
-            let bin_t = pv[2].cross(self.normal);
-            let bin_tt = pv[3].cross(self.normal);
-            let bin_ttt = pv[4].cross(self.normal);
-            // cannot fail, as for two derivatives; kept an error the same way
-            let [a, b, c] = bin
-                .unitized_derivative3(bin_t, bin_tt, bin_ttt)
-                .map_err(|_| binormal_defect())?;
-            ubin_t = a;
-            ubin_tt = b;
-            ubin_ttt = c;
-        }
-
-        // 1st deriv.
-        let mut d1 = pv[1] + self.distance * ubin_t;
-        if self.reversed != 0 {
-            d1 = -d1;
-        }
-        if let Some(o) = out.get_mut(1) {
-            *o = d1;
-        }
-
-        // 2nd deriv.
-        if num_calc >= 2 {
-            if let Some(o) = out.get_mut(2) {
-                *o = pv[2] + self.distance * ubin_tt;
-            }
-        }
-
-        // 3rd deriv.
-        if num_calc >= 3 {
-            let mut d3 = pv[3] + self.distance * ubin_ttt;
-            if self.reversed != 0 {
-                d3 = -d3;
-            }
-            if let Some(o) = out.get_mut(3) {
-                *o = d3;
-            }
-        }
-
-        // When asked, try to find a direction for zero-length first derivatives based
-        // on the 2nd derivative value.
-        if non_zero_tangents {
-            let scaled_zero = EFF_ZERO * (1.0 + p0.max_dimension());
-            let new_len = 1.1 * scaled_zero;
-
-            // see if the 1st order derivative is smaller than dNewLen
-            let d1 = out.get(1).copied().unwrap_or(Vec3::UNDEF);
-            if num_derivs >= 1 && d1.length_squared() < new_len * new_len {
-                // make sure 2nd order derivatives are available
-                if num_derivs < 2 {
-                    // recurse back to this function so the next section sets the 1st
-                    // derivative (status ignored upstream)
-                    // (fork 4803d6d passes this status on: `SER`)
-                    let vals = self.evaluate(k, t, 2, from_left, true)?;
-
-                    // save the 1st derivative
-                    if let Some(o) = out.get_mut(1) {
-                        *o = vals.get(1).copied().unwrap_or(Vec3::UNDEF);
-                    }
-                } else {
-                    // fix the zero 1st derivative function here
-                    let d2 = out.get(2).copied().unwrap_or(Vec3::UNDEF);
-                    let len = d2.length();
-                    if len > new_len {
-                        let mut nd1 = (new_len / len) * d2;
-
-                        // At the 'top' of the domain the degenerate derivative is
-                        // shrinking, so it is opposite to the 2nd derivative.
-                        if t > self.natural_interval().mid() {
-                            nd1 *= -1.0;
-                        }
-                        if let Some(o) = out.get_mut(1) {
-                            *o = nd1;
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(out)
-    }
+    ) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
     /// The point at `t` (`EvaluatePoint`).
     ///
@@ -602,60 +301,7 @@ impl OffsetCurve {
     /// `SM_ERR` when the base curve's first derivative stays zero after a
     /// finite-difference retry or the binormal is zero; those of the base curve's
     /// evaluator.
-    pub fn evaluate_point(&self, k: &Kernel, input_t: f64) -> Result<Point3> {
-        let base = self.base()?;
-
-        // Adjust parameter if reversed: mirror within the interval.
-        let mut t = self.base_parameter(input_t);
-        // A failure names this parameter, not the finite-difference retry's.
-        let at = t;
-
-        if self.distance.abs() < EFF_ZERO {
-            return base.evaluate_point(k, t);
-        }
-        let mut pv = [Vec3::UNDEF; 2];
-        let mut from_left = true;
-        if is_zero(t - self.interval.max()) {
-            from_left = false;
-        }
-        let ev = base.evaluate(k, t, 1, from_left, true)?;
-        for (dst, src) in pv.iter_mut().zip(ev) {
-            *dst = src;
-        }
-        if pv[1].length_squared() < EFF_ZERO_SQ {
-            let mut sign = 1.0;
-            if t > self.interval.max() - EFF_ZERO_SQRT * self.interval.length() {
-                sign = -1.0;
-                t -= EFF_ZERO_SQRT * self.interval.length();
-            } else {
-                t += EFF_ZERO_SQRT * self.interval.length();
-            }
-            let mut pv2 = [Vec3::UNDEF; 2];
-            let ev2 = base.evaluate(k, t, 1, from_left, true)?;
-            for (dst, src) in pv2.iter_mut().zip(ev2) {
-                *dst = src;
-            }
-            pv[1] = (pv2[0] - pv[0]) / (sign * EFF_ZERO_SQRT * self.interval.length());
-            if pv[1].length_squared() < EFF_ZERO_SQ {
-                return Err(SolidError::curve(
-                    OP_EVAL_POINT,
-                    CurveFailure::NoOffsetDirection { t: at },
-                ));
-            }
-        }
-
-        // Here we have a usable first derivative.
-        let tan = pv[1];
-        let bin = tan.cross(self.normal); // Bin is right hand side of curve
-        if bin.length_squared() < EFF_ZERO_SQ {
-            return Err(SolidError::curve(
-                OP_EVAL_POINT,
-                CurveFailure::NoOffsetDirection { t: at },
-            ));
-        }
-        let bin = bin.unitize_or_z();
-        Ok(pv[0] + bin * self.distance)
-    }
+    pub fn evaluate_point(&self, k: &Kernel, input_t: f64) -> Result<Point3> { panic!("not supported in this build (Molding)") }
 
     /// The base curve's unique knots and multiplicities, optionally limited to
     /// `interval` (`GetKnots`). When the offset curve is reversed, the interval is
@@ -665,31 +311,7 @@ impl OffsetCurve {
     /// # Errors
     ///
     /// Those of the base curve's `GetKnots`.
-    pub fn knots(&self, k: &Kernel, interval: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
-        let base = self.base()?;
-        if self.reversed == 0 {
-            return base.knots(k, interval);
-        }
-        let base_ivl = interval.map(|ivl| {
-            let u0 = self.base_parameter(ivl.min());
-            let u1 = self.base_parameter(ivl.max());
-            let (min_u, max_u) = if u0 > u1 { (u1, u0) } else { (u0, u1) };
-            Extent1d::from_min_max(min_u - EFF_ZERO, max_u + EFF_ZERO)
-        });
-        let (base_knots, base_mults) = base.knots(k, base_ivl.as_ref())?;
-        let (knots, mults) = base_knots
-            .into_iter()
-            .rev()
-            .zip(base_mults.into_iter().rev())
-            .filter_map(|(u, m)| {
-                let t = self.base_parameter(u);
-                interval
-                    .is_none_or(|ivl| ivl.contains_value(t, 0.0))
-                    .then_some((t, m))
-            })
-            .unzip();
-        Ok((knots, mults))
-    }
+    pub fn knots(&self, k: &Kernel, interval: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> { panic!("not supported in this build (Molding)") }
 
     /// The base curve's natural knot count (`GetNumberNaturalKnots`).
     ///
@@ -720,23 +342,7 @@ impl OffsetCurve {
     /// reversal flag, and returns the image of `old_interval` (mirrored within the
     /// curve interval). The offset direction does not change.
     #[must_use]
-    pub fn reverse_parameterization(&mut self, old_interval: &Extent1d) -> Extent1d {
-        // Calculate the return argument.
-        let inv = |v: f64| self.interval.inversion(v).parameter.unwrap_or(UNDEF_DOUBLE);
-        let old_t_min = inv(old_interval.min());
-        let old_t_max = inv(old_interval.max());
-
-        let new_t_min = self.interval.evaluate(1.0 - old_t_max);
-        let new_t_max = self.interval.evaluate(1.0 - old_t_min);
-
-        // (status ignored upstream: the caller's interval stays as it was)
-        let mut new_interval = Extent1d::new();
-        let _ = new_interval.set_min_max(new_t_min, new_t_max);
-
-        // Do the reversal.
-        self.reversed = i32::from(self.reversed == 0);
-        new_interval
-    }
+    pub fn reverse_parameterization(&mut self, old_interval: &Extent1d) -> Extent1d { panic!("not supported in this build (Molding)") }
 
     /// Trims the curve to `trim_interval` (`Trim`): sets the curve interval (unless
     /// `interval_only`, upstream `bNotify == UNSURE`). The interval is not snapped.
@@ -746,22 +352,7 @@ impl OffsetCurve {
     /// `SM_ERR` when the *current* curve interval is not inside the base curve's
     /// natural interval (within `EFF_ZERO`; upstream checks the old interval, not
     /// the new one).
-    pub fn trim(&mut self, trim_interval: &Extent1d, interval_only: bool) -> Result<()> {
-        // Check compatibility with base curve.
-        let base_ivl = self.base()?.natural_interval();
-        if !self.interval.is_contained_by(&base_ivl, EFF_ZERO) {
-            return Err(SolidError::curve(
-                OP_TRIM,
-                CurveFailure::IntervalOutsideBase,
-            ));
-        }
-
-        // Trim when asked
-        if !interval_only {
-            self.interval = *trim_interval;
-        }
-        Ok(())
-    }
+    pub fn trim(&mut self, trim_interval: &Extent1d, interval_only: bool) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// Reads an offset curve from `db` (`ReadFromDB`): normal, distance, interval,
     /// reversal flag, then the base curve's type header and data. `version` is the
@@ -771,73 +362,7 @@ impl OffsetCurve {
     ///
     /// A short binary read; those of [`DatabaseReader::read_type`] and
     /// [`Curve::read_from_db`] for the base curve.
-    pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<Self> {
-        // init output object
-        let mut c = Self::empty();
-
-        // locals
-        let mut normal = Vec3::UNDEF;
-        let mut distance = 0.0;
-        let mut ivl_min = 0.0;
-        let mut ivl_max = 0.0;
-        let mut reversed = 0;
-
-        let ascii = db.file_type() == FileType::Ascii;
-        if ascii {
-            if let Some(s) = db.in_stream_mut() {
-                for coord in [&mut normal.x, &mut normal.y, &mut normal.z] {
-                    if let Some(x) = s.extract_double() {
-                        *coord = x;
-                    }
-                }
-            }
-            db.go_to_next_line();
-            if let Some(x) = db.in_stream_mut().and_then(InputStream::extract_double) {
-                distance = x;
-            }
-            db.go_to_next_line();
-            if let Some(s) = db.in_stream_mut() {
-                for v in [&mut ivl_min, &mut ivl_max] {
-                    if let Some(x) = s.extract_double() {
-                        *v = x;
-                    }
-                }
-            }
-            db.go_to_next_line();
-            if let Some(b) = db.in_stream_mut().and_then(InputStream::extract_int) {
-                reversed = b;
-            }
-            db.go_to_next_line();
-        } else {
-            normal.x = db.read_double()?;
-            normal.y = db.read_double()?;
-            normal.z = db.read_double()?;
-            distance = db.read_double()?;
-            ivl_min = db.read_double()?;
-            ivl_max = db.read_double()?;
-            reversed = db.read_boolean()?;
-        }
-
-        // base curve
-        if ascii {
-            db.go_to_next_line();
-        }
-        let header = db.read_type(true)?;
-        let base_type = header.type_code.unwrap_or(0);
-        let base_dim = header.dim.unwrap_or(0);
-        let base = Curve::read_from_db(k, base_type, db, base_dim, version)?;
-
-        // load the obj
-        c.base = Some(Box::new(base));
-        c.normal = normal;
-        c.distance = distance;
-        // (status ignored upstream; fork 4803d6d passes it on: `SER`)
-        c.interval.set_min_max(ivl_min, ivl_max)?;
-        c.reversed = reversed;
-        c.owns_curve = 1;
-        c.base_linked = true;
-        Ok(c)
-    }
+    pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// `WriteToDB`, the record [`OffsetCurve::read_from_db`] reads: normal, distance,
     /// interval, reversal flag, then the base curve's type header and record, as a
@@ -847,35 +372,7 @@ impl OffsetCurve {
     ///
     /// `SM_ERR_NULL_POINTER` for the empty curve (upstream dereferences its null
     /// base); those of [`write_curve_at`] for the base.
-    pub fn write_to_db(&self, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
-        let base = self
-            .base
-            .as_deref()
-            .ok_or_else(|| SolidError::curve(OP_WRITE, CurveFailure::OffsetWithoutBase))?;
-        let n = self.normal;
-        let (lo, hi) = (self.interval.min(), self.interval.max());
-        let ascii = db.file_type() == FileType::Ascii;
-        if ascii {
-            db.out_reals(&[n.x, n.y, n.z]);
-            db.out_str(" SmOffsetCurve Offset Plane Normal \n");
-            db.out_f64(self.distance);
-            db.out_str(" SmOffsetCurve Offset Distance \n");
-            db.out_reals(&[lo, hi]);
-            db.out_str(" SmOffsetCurve Offset Curve Interval \n");
-            db.out_i64(self.reversed.into());
-            db.out_str(" SmOffsetCurve IsReversed \n");
-        } else {
-            db.write_doubles(&[n.x, n.y, n.z, self.distance, lo, hi]);
-            db.write_boolean(self.reversed);
-        }
-
-        // base curve
-        if ascii {
-            db.out_str(" OffsetCurve->BaseCurve \n");
-        }
-        db.write_type(base.type_code(), Some(base.dim()));
-        write_curve_at(base, db, version, depth + 1)
-    }
+    pub fn write_to_db(&self, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// `SmOffsetCurve_TYPE` (`GetType`).
     #[must_use]

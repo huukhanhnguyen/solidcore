@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The draft's definition: the pull, the drafted surface it certifies and how it is rebuilt
 //! (`offset::draft`'s module docs). The surface layer names it, so the kernel keeps it; the
 //! draft operation is the offset layer's.
@@ -70,23 +73,11 @@ fn ivl3_dot(a: Ivl3, b: Ivl3) -> Ivl {
     a0 * b0 + a1 * b1 + a2 * b2
 }
 
-fn ivl3_cross(a: Ivl3, b: Ivl3) -> Ivl3 {
-    let [a0, a1, a2] = a;
-    let [b0, b1, b2] = b;
-    [a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0]
-}
+fn ivl3_cross(a: Ivl3, b: Ivl3) -> Ivl3 { panic!("not supported in this build (Molding)") }
 
 /// The sign of the exact value an interval holds: `Some(1.0)` or `Some(-1.0)` when the
 /// interval proves it, `None` when it holds 0 (or is not a number).
-pub fn proved_sign(x: Ivl) -> Option<f64> {
-    if above(x.lo, 0.0) {
-        Some(1.0)
-    } else if above(0.0, x.hi) {
-        Some(-1.0)
-    } else {
-        None
-    }
-}
+pub fn proved_sign(x: Ivl) -> Option<f64> { panic!("not supported in this build (Molding)") }
 
 /// A draft: the neutral plane through `neutral_origin` with the unit normal `neutral_normal`,
 /// the unit `pull`, and the draft angle in radians.
@@ -159,28 +150,7 @@ impl Draft {
         neutral_normal: Vec3,
         pull: Vec3,
         angle: f64,
-    ) -> Result<Self> {
-        let finite = |v: Vec3| v.x.is_finite() && v.y.is_finite() && v.z.is_finite();
-        let unit = |v: Vec3| {
-            unit(v).ok_or_else(|| {
-                SolidError::invalid_input(OP, "a direction not finite or not longer than 1e-12")
-            })
-        };
-        let neutral_normal = unit(neutral_normal)?;
-        let pull = unit(pull)?;
-        if !finite(neutral_origin) || !angle.is_finite() {
-            return Err(SolidError::invalid_input(
-                OP,
-                "neutral origin or angle not finite",
-            ));
-        }
-        Ok(Self {
-            neutral_origin,
-            neutral_normal,
-            pull,
-            angle,
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The neutral plane's origin.
     #[must_use]
@@ -221,46 +191,11 @@ impl Draft {
         neutral_normal: Vec3,
         pull: Vec3,
         angle: f64,
-    ) -> Result<Self> {
-        let unit = |v: Vec3| {
-            let len = distance(v, Point3::ZERO);
-            v.x.is_finite()
-                && v.y.is_finite()
-                && v.z.is_finite()
-                && (len.value - 1.0).abs() <= (2.0 * unit_error() + len.bound) * (1.0 + gamma(2))
-        };
-        let finite = neutral_origin.x.is_finite()
-            && neutral_origin.y.is_finite()
-            && neutral_origin.z.is_finite();
-        if !(unit(neutral_normal) && unit(pull) && finite && angle.is_finite()) {
-            return Err(SolidError::invalid_input(
-                OP,
-                "a draft's directions are unit and its numbers finite",
-            ));
-        }
-        Ok(Self {
-            neutral_origin,
-            neutral_normal,
-            pull,
-            angle,
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// This draft moved by `rotate_n_move` after the uniform scale `factor`, its directions
     /// made unit as [`Draft::new`] makes them.
-    fn moved(&self, rotate_n_move: &Axis2Placement, factor: f64) -> Result<Self> {
-        let unit = |v: Vec3| {
-            unit(v).ok_or_else(|| {
-                SolidError::invalid_input(OP, "a moved direction not finite or too short")
-            })
-        };
-        Ok(Self {
-            neutral_origin: rotate_n_move.transform_point(self.neutral_origin * factor),
-            neutral_normal: unit(rotate_n_move.transform_vector(self.neutral_normal))?,
-            pull: unit(rotate_n_move.transform_vector(self.pull))?,
-            angle: self.angle,
-        })
-    }
+    fn moved(&self, rotate_n_move: &Axis2Placement, factor: f64) -> Result<Self> { panic!("not supported in this build (Molding)") }
 }
 
 /// A plane's drafted plane: the hinge's point and unit direction, the turn about it that
@@ -281,59 +216,7 @@ pub fn plane_draft(
     origin: Point3,
     n: Vec3,
     draft: &Draft,
-) -> std::result::Result<PlaneDraft, DraftRefusal> {
-    let (p, big_n, angle) = (draft.pull, draft.neutral_normal, draft.angle);
-    if n.dot(p).abs() > PLANE_ACROSS_PULL {
-        return Err(DraftRefusal::PlaneAcrossPull);
-    }
-    if p.dot(big_n).abs() < PULL_ACROSS_PLANE {
-        return Err(DraftRefusal::PullInNeutralPlane);
-    }
-    // the hinge's direction n x N, and m . N, the divisor that places it (m = N - n (n . N),
-    // the neutral normal's part in the face's plane): enclosed in rounded intervals on the
-    // given n and N, and refused unless m . N is known to HINGE_CONDITION of itself
-    let (ni, big_ni) = (ivl3(n), ivl3(big_n));
-    let along_i = ivl3_cross(ni, big_ni);
-    let m_i = ivl3_sub(big_ni, ivl3_scaled(ni, ivl3_dot(ni, big_ni)));
-    let m_n = ivl3_dot(m_i, big_ni);
-    if !above(m_n.lo, 0.0) || above(m_n.hi - m_n.lo, HINGE_CONDITION * m_n.lo) {
-        return Err(DraftRefusal::PlaneParallelToNeutral);
-    }
-    let Some(mut axis) = unit(n.cross(big_n)) else {
-        return Err(DraftRefusal::PlaneParallelToNeutral);
-    };
-    // the side the plane leans to: d x n along the pull, d = (n x N) / |n x N|, so the
-    // sign of ((n x N) x n) . p, proved on the same intervals
-    let Some(lean) = proved_sign(ivl3_dot(ivl3_cross(along_i, ni), ivl3(p))) else {
-        return Err(DraftRefusal::HingeAlongPull);
-    };
-    if lean < 0.0 {
-        axis = -axis;
-    }
-    // the point of both planes: from the face's plane's origin along m = N - n (n . N),
-    // the neutral normal's part in the face's plane
-    let m = big_n - n * n.dot(big_n);
-    let hinge = origin + m * ((draft.neutral_origin - origin).dot(big_n) / m.dot(big_n));
-    if !(hinge.x.is_finite() && hinge.y.is_finite() && hinge.z.is_finite()) {
-        return Err(DraftRefusal::PlaneParallelToNeutral);
-    }
-    // the turn that leaves the face at the draft angle to the pull: sin(turn) sin(alpha) =
-    // sin(angle), sin(alpha) = (d x n) . p, positive by the lean's sign
-    let lean_dir = axis.cross(n);
-    let sin_alpha = lean_dir.dot(p);
-    let ratio = det::sin(angle) / sin_alpha;
-    if !above(sin_alpha, 0.0) || ratio.is_nan() || above(ratio.abs(), 1.0) {
-        return Err(DraftRefusal::AngleBeyondHinge);
-    }
-    let turn = det::asin(ratio);
-    let normal = n * det::cos(turn) + lean_dir * det::sin(turn);
-    Ok(PlaneDraft {
-        hinge,
-        axis,
-        turn,
-        normal,
-    })
-}
+) -> std::result::Result<PlaneDraft, DraftRefusal> { panic!("not supported in this build (Molding)") }
 
 /// A cone's drafted cone: the hinge circle's centre and its height on the cone, the radius
 /// there, the slope along the pull before and after the draft, `sense`, the pull along the
@@ -385,70 +268,7 @@ pub fn net_sense(
     on_axis: Point3,
     x_axis: Vec3,
     y_axis: Vec3,
-) -> Result<Option<f64>> {
-    // the corner indices and the sign of the first derivative's difference at each end,
-    // for a clamped direction with at least two control points
-    let ends = |param: SurfParamType| -> Result<Option<[(usize, usize, f64); 2]>> {
-        let (knots, mult) = net.knots(param, None)?;
-        let clamped = |m: Option<&usize>| m == Some(&(net.degree(param) + 1));
-        let spans = match (knots.first(), knots.get(1)) {
-            (Some(&a), Some(&b)) => above(b, a),
-            _ => false,
-        } && match (
-            knots.last(),
-            knots.len().checked_sub(2).and_then(|i| knots.get(i)),
-        ) {
-            (Some(&b), Some(&a)) => above(b, a),
-            _ => false,
-        };
-        let last = net.number_control_points(param).checked_sub(1);
-        Ok(match last {
-            Some(last) if last > 0 && spans && clamped(mult.first()) && clamped(mult.last()) => {
-                // `last > 0`: `last - 1` does not wrap
-                Some([(0, 1, 1.0), (last, last - 1, -1.0)])
-            }
-            _ => None,
-        })
-    };
-    let (Some(us), Some(vs)) = (ends(SurfParamType::U)?, ends(SurfParamType::V)?) else {
-        return Ok(None);
-    };
-    let o = ivl3(on_axis);
-    let z = ivl3_cross(ivl3(x_axis), ivl3(y_axis));
-    let zz = ivl3_dot(z, z);
-    let mut proved: Option<f64> = None;
-    for (iu, nu, su) in us {
-        for (iv, nv, sv) in vs {
-            let at = |i: usize, j: usize| -> Result<(Ivl3, Ivl, bool)> {
-                let (pw, w) = net.control_point(ControlPointForm::HomogeneousRational, i, j)?;
-                Ok((ivl3(pw), Ivl::from(w), above(w, 0.0)))
-            };
-            let (pc, wc, okc) = at(iu, iv)?;
-            let (pu, wu, oku) = at(nu, iv)?;
-            let (pv, wv, okv) = at(iu, nv)?;
-            if !(okc && oku && okv) {
-                return Ok(None);
-            }
-            let a_u = ivl3_scaled(
-                ivl3_sub(ivl3_scaled(pu, wc), ivl3_scaled(pc, wu)),
-                Ivl::from(su),
-            );
-            let a_v = ivl3_scaled(
-                ivl3_sub(ivl3_scaled(pv, wc), ivl3_scaled(pc, wv)),
-                Ivl::from(sv),
-            );
-            let n = ivl3_cross(a_u, a_v);
-            let d = ivl3_sub(pc, ivl3_scaled(o, wc));
-            let value = zz * ivl3_dot(d, n) - ivl3_dot(d, z) * ivl3_dot(z, n);
-            match (proved, proved_sign(value)) {
-                (Some(was), Some(now)) if was != now => return Ok(None),
-                (None, now @ Some(_)) => proved = now,
-                _ => {}
-            }
-        }
-    }
-    Ok(proved)
-}
+) -> Result<Option<f64>> { panic!("not supported in this build (Molding)") }
 
 /// The cone `cone` drafted by `draft`, `outward` whether the face's outer faceuse runs with
 /// the surface's normal.
@@ -456,76 +276,11 @@ pub fn cone_draft(
     cone: &Cone,
     outward: bool,
     draft: &Draft,
-) -> Result<std::result::Result<ConeDraft, DraftRefusal>> {
-    let (origin, normal, pull, angle) = (
-        draft.neutral_origin,
-        draft.neutral_normal,
-        draft.pull,
-        draft.angle,
-    );
-    let frame = cone.canonical().origin;
-    let z = frame.x_axis().cross(frame.y_axis());
-    let len = z.length();
-    if !(len > 0.0 && len.is_finite()) {
-        return Ok(Err(DraftRefusal::AxisNotAlongPull));
-    }
-    let z = z * (1.0 / len);
-    let sense = z.dot(pull);
-    if (sense.abs() - 1.0).abs() > AXIS_ALONG_PULL {
-        return Ok(Err(DraftRefusal::AxisNotAlongPull));
-    }
-    let sense = sense.signum();
-    let along = z * sense;
-    let axis = frame.origin();
-    let toward = z.dot(normal);
-    if toward.abs() < PULL_ACROSS_PLANE {
-        return Ok(Err(DraftRefusal::AxisInNeutralPlane));
-    }
-    // the hinge circle's centre: the axis on the neutral plane, at the cone's height v0
-    let v0 = (origin - axis).dot(normal) / toward;
-    let centre = axis + z * v0;
-    // the sense: the surface's normal against the direction away from the axis, a sign
-    // proved on the net ([`net_sense`]), turned with the outer faceuse
-    let Some(s) = net_sense(cone.rev.base(), axis, frame.x_axis(), frame.y_axis())? else {
-        return Ok(Err(DraftRefusal::SenseNotProved));
-    };
-    let s = if outward { s } else { -s };
-    // a cylinder (or a cone whose semi-angle is below EFF_ZERO, which the edit treats as
-    // one: Cone::lean_cylinder) has its canonical radius everywhere; a cone's slope is its
-    // stored semi-angle's tangent, not a difference of radii
-    let (r0, slope) = if cone.is_cylinder() {
-        (cone.canonical().radius, 0.0)
-    } else {
-        (cone.radius(v0), cone.tan_semi_angle() * sense)
-    };
-    if !above(r0, 0.0) {
-        return Ok(Err(DraftRefusal::NeutralPlanePastApex));
-    }
-    let turned = det::tan(det::atan(slope) - s * angle);
-    if !turned.is_finite() {
-        return Ok(Err(DraftRefusal::ConeCloses));
-    }
-    Ok(Ok(ConeDraft {
-        along,
-        centre,
-        v0,
-        r0,
-        slope,
-        turned,
-        sense,
-        lean: s,
-    }))
-}
+) -> Result<std::result::Result<ConeDraft, DraftRefusal>> { panic!("not supported in this build (Molding)") }
 
 /// Maps a net edit that fails with an operation failure (`SolidError::is_operation_failure`)
 /// to the refusal [`DraftRefusal::ConeCloses`]; any other error is passed on.
-fn cone_edit<T>(r: Result<T>) -> Result<std::result::Result<T, DraftRefusal>> {
-    match r {
-        Ok(v) => Ok(Ok(v)),
-        Err(e) if e.is_operation_failure() => Ok(Err(DraftRefusal::ConeCloses)),
-        Err(e) => Err(e),
-    }
-}
+fn cone_edit<T>(r: Result<T>) -> Result<std::result::Result<T, DraftRefusal>> { panic!("not supported in this build (Molding)") }
 
 impl Cone {
     /// Not upstream (SolidCraft's `drafted_cone`, tangency-labs/smlib#27, #53): the cone a
@@ -550,66 +305,7 @@ impl Cone {
         k: &Kernel,
         outward: bool,
         draft: &Draft,
-    ) -> Result<std::result::Result<Cone, DraftRefusal>> {
-        let d = match cone_draft(self, outward, draft)? {
-            Ok(d) => d,
-            Err(refusal) => return Ok(Err(refusal)),
-        };
-        let pull = d.along;
-        if self.is_cylinder() {
-            return match cone_edit(self.lean_cylinder(k, d.turned * d.sense, d.v0))? {
-                Ok(cone) => Ok(Ok(self.drafted_on_source_axis(
-                    k,
-                    cone.rev.base().copy(),
-                    d,
-                )?)),
-                Err(refusal) => Ok(Err(refusal)),
-            };
-        }
-        let mut cone = self.clone();
-        let net = cone.base_mut();
-        let (nu, nv) = (
-            net.number_control_points(SurfParamType::U),
-            net.number_control_points(SurfParamType::V),
-        );
-        for i in 0..nu {
-            for j in 0..nv {
-                let (p, w) = match cone_edit(net.control_point(
-                    ControlPointForm::EuclideanRational,
-                    i,
-                    j,
-                ))? {
-                    Ok(pw) => pw,
-                    Err(refusal) => return Ok(Err(refusal)),
-                };
-                let h = (p - d.centre).dot(pull);
-                let (was, now) = (self.radius(d.v0 + h * d.sense), d.r0 + h * d.turned);
-                if !(was > 0.0 && now > 0.0) {
-                    return Ok(Err(DraftRefusal::ConeCloses));
-                }
-                let foot = d.centre + pull * h;
-                let moved = foot + (p - foot) * (now / was);
-                if let Err(refusal) = cone_edit(net.set_control_point(
-                    ControlPointForm::EuclideanRational,
-                    i,
-                    j,
-                    moved,
-                    w,
-                ))? {
-                    return Ok(Err(refusal));
-                }
-            }
-        }
-        // `CopyAndAddAnalytics`: the cone's analytic data from its edited NURB.
-        if let Err(refusal) = cone_edit(cone.rebuild_step_from_nurb_parameters(k))? {
-            return Ok(Err(refusal));
-        }
-        Ok(Ok(self.drafted_on_source_axis(
-            k,
-            cone.rev.base().copy(),
-            d,
-        )?))
-    }
+    ) -> Result<std::result::Result<Cone, DraftRefusal>> { panic!("not supported in this build (Molding)") }
 
     /// A radial edit keeps its source axis. End-circle recognition supplies the
     /// parameter conventions, but its fitted centres must not redefine that axis.
@@ -620,23 +316,7 @@ impl Cone {
         k: &Kernel,
         form: BSplineSurface,
         d: ConeDraft,
-    ) -> Result<Cone> {
-        let mut placement = self.canonical().origin;
-        placement.set_origin(d.centre);
-        let support = AnalyticSupport::Cone {
-            placement,
-            base_radius: d.r0,
-            semi_angle_deg: det::atan(d.sense * d.turned).to_degrees(),
-        };
-        let surface = support.build(k, form)?;
-        match surface.kind() {
-            SurfaceKind::Cone(cone) => Ok((**cone).clone()),
-            _ => Err(SolidError::invalid_input(
-                OP,
-                "a drafted cone keeps its cone kind",
-            )),
-        }
-    }
+    ) -> Result<Cone> { panic!("not supported in this build (Molding)") }
 }
 
 /// How far past the face's own span along the pull a drafted extrusion's wall is built, as a
@@ -667,13 +347,7 @@ pub struct Wall {
 }
 
 /// The Euclidean point of a control point (its weight divided out).
-fn euclid(c: CPoint) -> Point3 {
-    if c.w == NOW {
-        Point3::new(c.x, c.y, c.z)
-    } else {
-        Point3::new(c.x / c.w, c.y / c.w, c.z / c.w)
-    }
-}
+fn euclid(c: CPoint) -> Point3 { panic!("not supported in this build (Molding)") }
 
 /// The wall a face on `source` drafted by `draft` stands on, when `source` is swept straight
 /// along the pull from a section across it (the side of an extruded outline) and the neutral
@@ -694,126 +368,7 @@ pub fn wall_of(
     outward: bool,
     draft: &Draft,
     span: Option<[f64; 2]>,
-) -> Result<std::result::Result<Wall, DraftRefusal>> {
-    let (pull, normal) = (draft.pull, draft.neutral_normal);
-    let Some(form) = as_b_spline(k, source)? else {
-        return Ok(Err(DraftRefusal::NotPlaneOrCone));
-    };
-    let Some(nurb) = form.gw_nurb() else {
-        return Ok(Err(DraftRefusal::NotPlaneOrCone));
-    };
-    let mut nurb = nurb.clone();
-    let (p, q) = nurb.degrees();
-    let swapped = if q == 1 && nurb.m() == 1 {
-        false
-    } else if p == 1 && nurb.n() == 1 {
-        nurb.swap_uv();
-        true
-    } else {
-        return Ok(Err(DraftRefusal::NotPlaneOrCone));
-    };
-    // the degree across the straight direction
-    let p = nurb.degrees().0;
-    let (Some(&v0), Some(&v1), 4) = (
-        nurb.v_knots().first(),
-        nurb.v_knots().last(),
-        nurb.v_knots().len(),
-    ) else {
-        return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-    };
-    if v1.partial_cmp(&v0) != Some(std::cmp::Ordering::Greater) {
-        return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-    }
-    let zone = k.tolerances.zone_tol_3d;
-    let mut rows = Vec::new();
-    for row in nurb.rows() {
-        let (Some(&a), Some(&b)) = (row.first(), row.get(1)) else {
-            return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-        };
-        if (a.w == NOW) != (b.w == NOW) || (a.w != NOW && !(a.w > 0.0 && a.w == b.w)) {
-            return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-        }
-        rows.push((a, b));
-    }
-    let Some(&(a0, b0)) = rows.first() else {
-        return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-    };
-    let e0 = euclid(b0) - euclid(a0);
-    let mut size: f64 = 0.0;
-    for &(a, b) in &rows {
-        let (pa, pb) = (euclid(a), euclid(b));
-        let e = pb - pa;
-        let lateral = e - pull * e.dot(pull);
-        if !((e - e0).length() <= zone
-            && lateral.length() <= zone
-            && (pa - euclid(a0)).dot(pull).abs() <= zone)
-        {
-            return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-        }
-        size = size.max(pa.length()).max(pb.length());
-    }
-    // a swept side, so the refusal of an oblique neutral plane is its own
-    let across = pull.dot(normal);
-    if across
-        .abs()
-        .partial_cmp(&(1.0 - AXIS_ALONG_PULL))
-        .is_none_or(std::cmp::Ordering::is_lt)
-    {
-        return Ok(Err(DraftRefusal::NeutralNotAcrossPull));
-    }
-    let height = |x: Point3| (x - draft.neutral_origin).dot(normal) / across;
-    let (h0, h1) = (height(euclid(a0)), height(euclid(b0)));
-    if !(h1 - h0).is_finite() || (h1 - h0).abs() <= zone {
-        return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-    }
-    // the heights of the rows at v, affine in v
-    let dv = v1 - v0;
-    let at = |v: f64| h0 + (v - v0) / dv * (h1 - h0);
-    let [va, vb] = if let Some(s) = span {
-        s
-    } else {
-        let mut va = v0 - WALL_MARGIN * dv;
-        let mut vb = v1 + WALL_MARGIN * dv;
-        if at(va) == 0.0 {
-            va -= WALL_MARGIN * dv;
-        }
-        if at(vb) == 0.0 {
-            vb += WALL_MARGIN * dv;
-        }
-        [va, vb]
-    };
-    if !(va < vb && va.is_finite() && vb.is_finite()) {
-        return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-    }
-    let (ta, tb) = ((va - v0) / dv, (vb - v0) / dv);
-    let towards = |c: CPoint, d: CPoint, t: f64| CPoint {
-        x: c.x + t * (d.x - c.x),
-        y: c.y + t * (d.y - c.y),
-        z: c.z + t * (d.z - c.z),
-        w: c.w,
-    };
-    let net: Vec<Vec<CPoint>> = rows
-        .iter()
-        .map(|&(a, b)| vec![towards(a, b, ta), towards(a, b, tb)])
-        .collect();
-    let continued = Nurb::new(net, p, 1, nurb.u_knots().to_vec(), vec![va, va, vb, vb])?;
-    // the net normal S_u x S_v against the face's outward one, the transpose reversing it
-    let sense = if outward == swapped { -1.0 } else { 1.0 };
-    let tan = det::tan(draft.angle);
-    let d = [-sense * at(va) * tan, -sense * at(vb) * tan];
-    if d.iter().any(|x| !(x.abs() > 0.0 && x.is_finite())) {
-        return Ok(Err(DraftRefusal::NotExtrusionAlongPull));
-    }
-    // three roundings a coordinate (a difference, a product, a sum), at the rows' size
-    // times the stretch
-    let rounding = gamma(4) * 3f64.sqrt() * size * (1.0 + ta.abs() + tb.abs());
-    Ok(Ok(Wall {
-        net: continued,
-        swapped,
-        d,
-        rounding,
-    }))
-}
+) -> Result<std::result::Result<Wall, DraftRefusal>> { panic!("not supported in this build (Molding)") }
 
 /// The certified distance of `net` (the wall's straight direction as v, two columns, on
 /// the wall's own v knots) from the drafted surface of `wall`: the ruled surface between the
@@ -826,54 +381,7 @@ pub fn wall_of(
 /// # Errors
 ///
 /// `InvalidInput` for a net not of that shape; those of [`offset_bound`].
-pub fn wall_distance(k: &Kernel, wall: &Wall, net: &Nurb) -> Result<f64> {
-    let shape = |why| SolidError::invalid_input(OP, why);
-    let (pg, qg) = net.degrees();
-    if qg != 1 || net.m() != 1 || net.v_knots() != wall.net.v_knots() || net.is_rational() {
-        return Err(shape("a drafted wall's net is ruled between two rows"));
-    }
-    let (Some(&a0), Some(&b0)) = (wall.net.row(0)?.first(), wall.net.row(0)?.get(1)) else {
-        return Err(shape("a drafted wall's source has no row"));
-    };
-    let along = euclid(b0) - euclid(a0);
-    let mut worst: f64 = 0.0;
-    for (column, &d) in wall.d.iter().enumerate() {
-        let mut lifted = Vec::new();
-        for row in net.rows() {
-            let c = *row
-                .get(column)
-                .ok_or_else(|| shape("a drafted wall's net is ruled between two rows"))?;
-            // the row stands at its own end of the wall: swept to the other end
-            let s = if column == 0 { 1.0 } else { -1.0 };
-            let other = CPoint {
-                x: c.x + s * along.x,
-                y: c.y + s * along.y,
-                z: c.z + s * along.z,
-                w: c.w,
-            };
-            lifted.push(if column == 0 {
-                vec![c, other]
-            } else {
-                vec![other, c]
-            });
-        }
-        let lifted = Nurb::new(
-            lifted,
-            pg,
-            1,
-            net.u_knots().to_vec(),
-            wall.net.v_knots().to_vec(),
-        )?;
-        let bound = offset_bound(k, &wall.net, &lifted, d)?;
-        if bound
-            .partial_cmp(&worst)
-            .is_none_or(std::cmp::Ordering::is_gt)
-        {
-            worst = bound;
-        }
-    }
-    Ok(worst + wall.rounding)
-}
+pub fn wall_distance(k: &Kernel, wall: &Wall, net: &Nurb) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// A drafted surface's definition: the face's surface before the draft, whether the face's
 /// outer faceuse runs with its normal, and the draft. Its net is the drafted plane or cone,
@@ -899,20 +407,7 @@ impl DraftDefinition {
     /// # Errors
     ///
     /// Those of copying the surface.
-    pub fn create(k: &Kernel, source: &Surface, outward: bool, draft: Draft) -> Result<Self> {
-        let mut s = source.copy(k)?;
-        s.clear_definition();
-        let bound = match s.kind_with_nurb(k)? {
-            SurfaceKind::Plane(_) | SurfaceKind::Cone(_) => 0.0,
-            _ => wall_target(k),
-        };
-        Ok(Self {
-            source: Box::new(s),
-            outward,
-            draft,
-            bound,
-        })
-    }
+    pub fn create(k: &Kernel, source: &Surface, outward: bool, draft: Draft) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The face's surface before the draft.
     #[must_use]
@@ -940,37 +435,7 @@ impl DraftDefinition {
     }
 
     /// The analytic surface the definition derives, as its implicit equation.
-    fn derived(&self, k: &Kernel) -> Result<Implicit> {
-        let refuse = |_: DraftRefusal| {
-            SolidError::invalid_input(OP_RECERTIFY, "the definition no longer drafts its surface")
-        };
-        match self.source.kind_with_nurb(k)? {
-            SurfaceKind::Plane(plane) => {
-                let mut n = plane.position().z_axis();
-                if !self.outward {
-                    n = -n;
-                }
-                let d = plane_draft(plane.position().origin(), n, &self.draft).map_err(refuse)?;
-                Ok(Implicit::Plane {
-                    origin: d.hinge,
-                    normal: d.normal,
-                })
-            }
-            SurfaceKind::Cone(c) => {
-                let d = cone_draft(c, self.outward, &self.draft)?.map_err(refuse)?;
-                Ok(Implicit::Cone {
-                    origin: d.centre,
-                    axis: d.along,
-                    radius: d.r0,
-                    tan_angle: d.turned,
-                })
-            }
-            _ => Err(SolidError::invalid_input(
-                OP_RECERTIFY,
-                "a draft's source is a plane or a cone",
-            )),
-        }
-    }
+    fn derived(&self, k: &Kernel) -> Result<Implicit> { panic!("not supported in this build (Molding)") }
 
     /// Re-certifies `net` against this definition: the net's analytic kind is the drafted
     /// one's (a plane for a plane, a cone for a cone or cylinder), and its NURBS form lies on
@@ -980,70 +445,13 @@ impl DraftDefinition {
     /// # Errors
     ///
     /// `InvalidInput` naming what fails; those of the derivation and of making the forms.
-    pub fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let refuse = |why| SolidError::invalid_input(OP_RECERTIFY, why);
-        if !matches!(
-            self.source.kind_with_nurb(k)?,
-            SurfaceKind::Plane(_) | SurfaceKind::Cone(_)
-        ) {
-            return self.recertify_wall(k, net);
-        }
-        let derived = self.derived(k)?;
-        let label = match (AnalyticSupport::of(net), &derived) {
-            (Some(a @ AnalyticSupport::Plane { .. }), Implicit::Plane { .. })
-            | (Some(a @ AnalyticSupport::Cone { .. }), Implicit::Cone { .. }) => a.implicit(),
-            _ => return Err(refuse("a drafted surface keeps its plane or cone kind")),
-        };
-        let form =
-            as_b_spline(k, net)?.ok_or_else(|| refuse("a drafted surface has a NURBS form"))?;
-        if !lies_on(&form, &label)? {
-            return Err(refuse(
-                "a drafted surface's form is off its own analytic surface",
-            ));
-        }
-        if !lies_on(&form, &derived)? {
-            return Err(refuse("a drafted surface is not its definition's"));
-        }
-        Ok(0.0)
-    }
+    pub fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
     /// [`DraftDefinition::recertify`] of a face swept along the pull: the net is a B-spline
     /// ruled between two rows in the source's parameters, and its certified distance from
     /// the ruled wall the definition derives over the net's own span ([`wall_distance`]) is
     /// within the definition's bound. Returns that distance.
-    fn recertify_wall(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let refuse = |why| SolidError::invalid_input(OP_RECERTIFY, why);
-        let SurfaceKind::BSpline(form) = net.kind() else {
-            return Err(refuse("a drafted wall is a B-spline surface"));
-        };
-        let Some(mut nurb) = form.gw_nurb().cloned() else {
-            return Err(refuse("a drafted wall has a net"));
-        };
-        // the wall's straight direction is the source's: v, or u when the source's is
-        let swapped = match wall_of(k, &self.source, self.outward, &self.draft, None)? {
-            Ok(w) => w.swapped,
-            Err(_) => return Err(refuse("the definition no longer drafts its surface")),
-        };
-        if swapped {
-            nurb.swap_uv();
-        }
-        let (Some(&va), Some(&vb)) = (nurb.v_knots().first(), nurb.v_knots().last()) else {
-            return Err(refuse("a drafted wall has knots"));
-        };
-        let Ok(wall) = wall_of(k, &self.source, self.outward, &self.draft, Some([va, vb]))? else {
-            return Err(refuse("the definition no longer drafts its surface"));
-        };
-        let distance = wall_distance(k, &wall, &nurb)?;
-        if distance
-            .partial_cmp(&self.bound)
-            .is_none_or(std::cmp::Ordering::is_gt)
-        {
-            return Err(refuse(
-                "a drafted wall is not within its bound of its definition",
-            ));
-        }
-        Ok(distance)
-    }
+    fn recertify_wall(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
     /// Moves the definition with its net (`Transform`): the source surface, the neutral
     /// plane and the pull by the same motion, the angle kept.
@@ -1058,22 +466,5 @@ impl DraftDefinition {
         rotate_n_move: &Axis2Placement,
         scale: Option<Vec3>,
         depth: usize,
-    ) -> Result<()> {
-        let mut factor = 1.0;
-        if let Some(sc) = scale {
-            #[allow(clippy::neg_cmp_op_on_partial_ord)] // refuses NaN too
-            if !are_same(sc.x, sc.y) || !are_same(sc.x, sc.z) || !(sc.x > EFF_ZERO) {
-                return Err(SolidError::invalid_input(
-                    "offset::draft::DraftDefinition::transform",
-                    "a draft moves rigidly or by a uniform scale",
-                ));
-            }
-            factor = sc.x;
-        }
-        let draft = self.draft.moved(rotate_n_move, factor)?;
-        self.source
-            .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-        self.draft = draft;
-        Ok(())
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 }

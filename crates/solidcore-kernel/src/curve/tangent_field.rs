@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The tangent field of a surface boundary: cross-boundary tangents interpolated
 //! between a start and an end vector and projected onto the tangent plane of a
 //! surface along a parameter-space curve (`SmTangentField`, a curve on a surface).
@@ -96,10 +99,7 @@ const OP_EVALUATE: &str = "curve::tangent_field::TangentField::evaluate";
 /// `SmTangentField::IsKindOf`: `SmTangentField_TYPE` or a base type
 /// (`SmCrvOnSurf`, `SmCurve`, ...).
 #[must_use]
-pub const fn is_kind_of(t: i64) -> bool {
-    // CO-PORT(curve.crv_on_surf): SmCrvOnSurf::IsKindOf
-    t == TANGENT_FIELD_TYPE || t == CRV_ON_SURF_TYPE || curve_base::is_kind_of(t)
-}
+pub const fn is_kind_of(t: i64) -> bool { panic!("not supported in this build (Molding)") }
 
 /// How the tangents vary along the field (`SmTangentDirType`). Upstream only
 /// supports [`TangentDirType::Interpolate`]; the stored type is not used otherwise.
@@ -116,13 +116,7 @@ pub enum TangentDirType {
 impl TangentDirType {
     /// The upstream enum value.
     #[must_use]
-    pub const fn code(self) -> u64 {
-        match self {
-            Self::Constant => 0,
-            Self::Interpolate => 1,
-            Self::Perpendicular => 2,
-        }
-    }
+    pub const fn code(self) -> u64 { panic!("not supported in this build (Molding)") }
 }
 
 /// Orientation of an end curve's tangent (`SmOrientType`, `SM_OT_SAME` /
@@ -184,22 +178,7 @@ impl<'a, S> TangentField<'a, S> {
     ) -> Result<Self>
     where
         S: SurfaceEvaluate,
-    {
-        // CO-PORT(curve.crv_on_surf): SmCrvOnSurf::SetAll (owner flag 0, no context)
-        // set m_vUVDomain
-        let uv_domain = match uv_domain {
-            Some(d) => d,
-            None => surface.natural_uv_domain_with_nurb(k)?,
-        };
-        Ok(Self {
-            uv_curve,
-            surface,
-            uv_domain,
-            dir_type,
-            start_tangent,
-            end_tangent,
-        })
-    }
+    { panic!("not supported in this build (Molding)") }
 
     /// The convenience constructor: the start and end tangents are those of
     /// `start` and `end` (negated when `opposite`), whose points must lie within
@@ -221,21 +200,7 @@ impl<'a, S> TangentField<'a, S> {
     ) -> Result<Self>
     where
         S: SurfaceEvaluate,
-    {
-        let (start_tangent, end_tangent) =
-            end_tangents(k, approx_tol_3d, base_3d_curve, start, end)?;
-
-        // allocate SmTangentField
-        Self::new(
-            k,
-            base_uv_curve,
-            surface,
-            TangentDirType::Interpolate, // for now, only value supported
-            start_tangent,
-            end_tangent,
-            None,
-        )
-    }
+    { panic!("not supported in this build (Molding)") }
 
     /// The parameter-space curve (`GetUVCurve`).
     #[must_use]
@@ -299,10 +264,7 @@ impl<'a, S> TangentField<'a, S> {
 
     /// The natural parameter interval: the UV curve's (`GetNaturalInterval`).
     #[must_use]
-    pub fn natural_interval(&self) -> Extent1d {
-        // CO-PORT(curve.crv_on_surf): SmCrvOnSurf::GetNaturalInterval
-        self.uv_curve.natural_interval()
-    }
+    pub fn natural_interval(&self) -> Extent1d { panic!("not supported in this build (Molding)") }
 
     /// `operator==`: the same UV curve (object or value), the same surface object
     /// (or equal surfaces), the same UV domain, then the same type and end tangents
@@ -314,32 +276,7 @@ impl<'a, S> TangentField<'a, S> {
     pub fn approx_eq(&self, k: &Kernel, other: &Self) -> Result<bool>
     where
         S: SurfaceEvaluate,
-    {
-        // low work
-        if core::ptr::eq(self, other) {
-            return Ok(true);
-        }
-
-        // first check the base
-        // CO-PORT(curve.crv_on_surf): SmCrvOnSurf::operator==
-        // (SmCurve::operator==: same type, both of dimension 3)
-        let mut rtn = true;
-        rtn &= core::ptr::eq(self.uv_curve, other.uv_curve)
-            || self.uv_curve.approx_eq(k, other.uv_curve)?;
-        rtn &= core::ptr::eq(self.surface, other.surface)
-            || surface_eq(k, self.surface, other.surface)?;
-        rtn &= self.uv_domain.are_same(&other.uv_domain);
-
-        if rtn {
-            // check equivalence of these objects
-            rtn = self.dir_type == other.dir_type
-                && self.start_tangent.approx_eq(other.start_tangent)
-                && self.end_tangent.approx_eq(other.end_tangent);
-        }
-
-        // all done
-        Ok(rtn)
-    }
+    { panic!("not supported in this build (Molding)") }
 
     /// The field value at `t` (`EvaluatePoint`): the stored start (end) tangent
     /// within `1e-8` of the start (end) of the interval; elsewhere the tangents
@@ -354,16 +291,7 @@ impl<'a, S> TangentField<'a, S> {
     pub fn evaluate_point(&self, k: &Kernel, t: f64) -> Result<Point3>
     where
         S: SurfaceEvaluate,
-    {
-        field_point(
-            k,
-            self.uv_curve,
-            self.surface,
-            self.start_tangent,
-            self.end_tangent,
-            t,
-        )
-    }
+    { panic!("not supported in this build (Molding)") }
 
     /// The field value at `t` and, for `num_derivs == 1`, its derivative by a forward
     /// difference of step `1e-8` (`Evaluate`).
@@ -387,56 +315,7 @@ fn end_tangents(
     base_3d_curve: &Curve,
     start: CurveEnd<'_>,
     end: CurveEnd<'_>,
-) -> Result<(Vec3, Vec3)> {
-    // StartCurve position and tangent
-    let pv = start.curve.evaluate(k, start.param, 1, true, true)?;
-    let mut start_tangent = at(&pv, 1);
-    if start.opposite {
-        start_tangent = -start_tangent;
-    }
-
-    // Base3DCurve start position
-    let ivl = base_3d_curve.natural_interval();
-    let start_pnt = base_3d_curve.evaluate_point(k, ivl.evaluate(0.0))?;
-
-    // check state: Start points must match
-    let dist = at(&pv, 0).distance(start_pnt);
-    if dist > approx_tol_3d {
-        // Ends don't match
-        return Err(SolidError::curve(
-            OP_CREATE,
-            CurveFailure::StartsApart {
-                gap: dist,
-                tolerance: approx_tol_3d,
-            },
-        ));
-    }
-
-    // EndCurve position and tangent
-    let pv = end.curve.evaluate(k, end.param, 1, true, true)?;
-    let mut end_tangent = at(&pv, 1);
-    if end.opposite {
-        end_tangent = -end_tangent;
-    }
-
-    // base3DCurve end position
-    let end_pnt = base_3d_curve.evaluate_point(k, ivl.evaluate(1.0))?;
-
-    // check state: End points must match
-    let dist = at(&pv, 0).distance(end_pnt);
-    if dist > approx_tol_3d {
-        // Ends don't match
-        return Err(SolidError::curve(
-            OP_CREATE,
-            CurveFailure::EndsApart {
-                gap: dist,
-                tolerance: approx_tol_3d,
-            },
-        ));
-    }
-
-    Ok((start_tangent, end_tangent))
-}
+) -> Result<(Vec3, Vec3)> { panic!("not supported in this build (Molding)") }
 
 /// `EvaluatePoint` on the parts of a tangent field (the borrowed [`TangentField`] and
 /// the owned [`TangentFieldCurve`] share it).
@@ -447,73 +326,14 @@ fn field_point<S: SurfaceEvaluate>(
     start_tangent: Vec3,
     end_tangent: Vec3,
     t: f64,
-) -> Result<Point3> {
-    // locals
-    let param_tol = 1.0e-8;
-    // CO-PORT(curve.crv_on_surf): SmCrvOnSurf::GetNaturalInterval
-    let ivl = uv_curve.natural_interval();
-
-    // Start Param Value - return stored StartTangent
-    if t < ivl.min() + param_tol + EFF_ZERO {
-        return Ok(start_tangent);
-    }
-
-    // End Param Value - return stored EndTangent
-    if t > ivl.max() - param_tol - EFF_ZERO {
-        return Ok(end_tangent);
-    }
-
-    // linear normalized parameter
-    let mut dt = (t - ivl.min()) / ivl.length();
-
-    // Cosine smoothed normalized parameter - dT/dParameter at 0 and 1 = 0
-    // This yields a vanishing twist vector at the ends of the tangent interpolation.
-    // note: dT = 1.0 at minParam and dT = 0.0 at maxParam
-    dt *= PI;
-    dt = 0.5 * det::cos(dt) + 0.5;
-
-    // sTangentField(dParam) value is an interpolated value of the stored endTangentField values
-    let tangent_field = start_tangent * dt + end_tangent * (1.0 - dt);
-
-    // Get NormalPlane to m_pSurface at the m_pUVCurve(dParameter) point
-    let pnt = uv_curve.evaluate_point(k, t)?;
-    let uv = Point2::new(pnt.x, pnt.y);
-
-    let unit_normal = surface_evaluate_normal(k, surface, uv)?;
-
-    // return value = sTangentField projection onto the tangent plane
-    Ok(tangent_field.project_to_plane(unit_normal))
-}
+) -> Result<Point3> { panic!("not supported in this build (Molding)") }
 
 /// `Evaluate` over the field's (virtual) `EvaluatePoint`.
 fn field_evaluate(
     evaluate_point: impl Fn(f64) -> Result<Point3>,
     t: f64,
     num_derivs: usize,
-) -> Result<Vec<Vec3>> {
-    if num_derivs == 0 {
-        return Ok(vec![evaluate_point(t)?]);
-    }
-
-    // get 1st derivative using finite differences
-    if num_derivs == 1 {
-        // Currently just use divided diff.
-        let p0 = evaluate_point(t)?;
-        let delta_t = 1.0e-8;
-        let param1 = t + delta_t;
-        let tangent1 = evaluate_point(param1)?;
-        let diff = tangent1 - p0;
-        return Ok(vec![p0, diff / delta_t]);
-    }
-    // Can not go higher than 1st derivative
-    Err(SolidError::curve(
-        OP_EVALUATE,
-        CurveFailure::TooManyDerivatives {
-            asked: num_derivs,
-            most: 1,
-        },
-    ))
-}
+) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
 // ---- the curve kind -----------------------------------------------------------------
 
@@ -548,14 +368,7 @@ pub(crate) struct TangentFieldMembers {
 
 impl TangentFieldCurve {
     /// Copy the field as the same object, preserving the base's shared state.
-    pub(crate) fn clone_exact_bounded(&self) -> Self {
-        Self {
-            base: self.base.clone_exact_shared(),
-            dir_type: self.dir_type,
-            start_tangent: self.start_tangent,
-            end_tangent: self.end_tangent,
-        }
-    }
+    pub(crate) fn clone_exact_bounded(&self) -> Self { panic!("not supported in this build (Molding)") }
 
     /// `SmTangentField_TYPE`.
     pub const TYPE: i64 = TANGENT_FIELD_TYPE;
@@ -575,14 +388,7 @@ impl TangentFieldCurve {
         start_tangent: Vec3,
         end_tangent: Vec3,
         uv_domain: Option<Extent2d>,
-    ) -> Result<Self> {
-        Ok(Self {
-            base: CrvOnSurf::new(k, uv_curve, surface, uv_domain, 0)?,
-            dir_type: dir_type.code(),
-            start_tangent,
-            end_tangent,
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The convenience constructor (`Create`), as [`TangentField::create`]: the end
     /// tangents of `start` and `end`, interpolated along `base_uv_curve` on `surface`
@@ -599,41 +405,14 @@ impl TangentFieldCurve {
         surface: Surface,
         start: CurveEnd<'_>,
         end: CurveEnd<'_>,
-    ) -> Result<Self> {
-        let (start_tangent, end_tangent) =
-            end_tangents(k, approx_tol_3d, base_3d_curve, start, end)?;
-
-        // allocate SmTangentField
-        Self::new(
-            k,
-            base_uv_curve,
-            surface,
-            TangentDirType::Interpolate, // for now, only value supported
-            start_tangent,
-            end_tangent,
-            None,
-        )
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The tangent field on `base` with the members `m` (upstream's `this` when a
     /// base-class method of `base` calls a virtual).
-    pub(crate) const fn from_parts(base: CrvOnSurf, m: TangentFieldMembers) -> Self {
-        Self {
-            base,
-            dir_type: m.dir_type,
-            start_tangent: m.start_tangent,
-            end_tangent: m.end_tangent,
-        }
-    }
+    pub(crate) const fn from_parts(base: CrvOnSurf, m: TangentFieldMembers) -> Self { panic!("not supported in this build (Molding)") }
 
     /// The tangent-field members (without the base).
-    pub(crate) const fn members(&self) -> TangentFieldMembers {
-        TangentFieldMembers {
-            dir_type: self.dir_type,
-            start_tangent: self.start_tangent,
-            end_tangent: self.end_tangent,
-        }
-    }
+    pub(crate) const fn members(&self) -> TangentFieldMembers { panic!("not supported in this build (Molding)") }
 
     /// The `SmCrvOnSurf` part.
     #[must_use]
@@ -652,14 +431,7 @@ impl TangentFieldCurve {
     }
 
     /// An exact evaluation copy (the base's [`CrvOnSurf::clone_for_evaluation`]).
-    pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
-        Ok(Self {
-            base: self.base.clone_for_evaluation(depth)?,
-            dir_type: self.dir_type,
-            start_tangent: self.start_tangent,
-            end_tangent: self.end_tangent,
-        })
-    }
+    pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The raw interpolation type (`m_eType`).
     #[must_use]
@@ -715,41 +487,14 @@ impl TangentFieldCurve {
     /// # Errors
     ///
     /// Those of [`CrvOnSurf::approx_eq`].
-    pub fn approx_eq(&self, k: &Kernel, other: &Self) -> Result<bool> {
-        // low work
-        if core::ptr::eq(self, other) {
-            return Ok(true);
-        }
-
-        // first check the base
-        let mut rtn = self.base.approx_eq(k, &other.base)?;
-
-        if rtn {
-            // check equivalence of these objects
-            rtn = self.dir_type == other.dir_type
-                && self.start_tangent.approx_eq(other.start_tangent)
-                && self.end_tangent.approx_eq(other.end_tangent);
-        }
-
-        // all done
-        Ok(rtn)
-    }
+    pub fn approx_eq(&self, k: &Kernel, other: &Self) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
     /// The field value at `t` (`EvaluatePoint`), as [`TangentField::evaluate_point`].
     ///
     /// # Errors
     ///
     /// Those of the UV curve's evaluation and the surface normal.
-    pub fn evaluate_point(&self, k: &Kernel, t: f64) -> Result<Point3> {
-        field_point(
-            k,
-            self.base.uv_curve(),
-            self.base.surface(),
-            self.start_tangent,
-            self.end_tangent,
-            t,
-        )
-    }
+    pub fn evaluate_point(&self, k: &Kernel, t: f64) -> Result<Point3> { panic!("not supported in this build (Molding)") }
 
     /// The field value at `t` and, for `num_derivs == 1`, its forward-difference
     /// derivative (`Evaluate`), as [`TangentField::evaluate`].
@@ -774,15 +519,7 @@ impl TangentFieldCurve {
         db: &mut DatabaseReader,
         dim: u64,
         version: u64,
-    ) -> Result<Self> {
-        let (rec, base) = read_parts(k, db, dim, version)?;
-        Ok(Self {
-            base: base?,
-            dir_type: rec.dir_type,
-            start_tangent: rec.start_tangent,
-            end_tangent: rec.end_tangent,
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 }
 
 impl CurveEvaluate for TangentFieldCurve {
@@ -838,13 +575,7 @@ pub fn read_from_db(
     db: &mut DatabaseReader,
     dim: u64,
     version: u64,
-) -> Result<TangentFieldRecord> {
-    let (rec, base) = read_parts(k, db, dim, version)?;
-    ignore_status(base)?;
-
-    // all done
-    Ok(rec)
-}
+) -> Result<TangentFieldRecord> { panic!("not supported in this build (Molding)") }
 
 /// The tangent-field members, then the result of the `SmCrvOnSurf` read.
 fn read_parts(
@@ -852,44 +583,7 @@ fn read_parts(
     db: &mut DatabaseReader,
     dim: u64,
     version: u64,
-) -> Result<(TangentFieldRecord, Result<CrvOnSurf>)> {
-    let mut rec = TangentFieldRecord {
-        dir_type: 0,
-        start_tangent: Vec3::UNDEF,
-        end_tangent: Vec3::UNDEF,
-    };
-    if db.file_type() == FileType::Ascii {
-        if let Some(s) = db.in_stream_mut() {
-            if let Some(v) = s.extract_ulong() {
-                rec.dir_type = v;
-            }
-        }
-        db.go_to_next_line();
-        for v in [&mut rec.start_tangent, &mut rec.end_tangent] {
-            if let Some(s) = db.in_stream_mut() {
-                for coord in [&mut v.x, &mut v.y, &mut v.z] {
-                    if let Some(x) = s.extract_double() {
-                        *coord = x;
-                    }
-                }
-            }
-            db.go_to_next_line();
-        }
-    } else {
-        rec.dir_type = db.read_ulong()?;
-
-        rec.start_tangent.x = db.read_double()?;
-        rec.start_tangent.y = db.read_double()?;
-        rec.start_tangent.z = db.read_double()?;
-
-        rec.end_tangent.x = db.read_double()?;
-        rec.end_tangent.y = db.read_double()?;
-        rec.end_tangent.z = db.read_double()?;
-    }
-
-    // read the base type (status ignored)
-    Ok((rec, read_crv_on_surf(k, db, dim, version)))
-}
+) -> Result<(TangentFieldRecord, Result<CrvOnSurf>)> { panic!("not supported in this build (Molding)") }
 
 // ---- unported callees -------------------------------------------------------------
 
@@ -913,14 +607,7 @@ fn surface_evaluate_normal<S: SurfaceEvaluate>(
     k: &Kernel,
     surface: &S,
     uv: Point2,
-) -> Result<Vec3> {
-    surface.evaluate_normal(
-        k,
-        uv,
-        crate::nurbs::knots::Side::Left,
-        crate::nurbs::knots::Side::Left,
-    )
-}
+) -> Result<Vec3> { panic!("not supported in this build (Molding)") }
 
 #[cfg(test)]
 mod tests {

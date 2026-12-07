@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! A round whose net is its definition (#2485): a round of an exact class (the cylinder on
 //! a straight spine, the section turned about a common axis, a piece of the ball, the
 //! rational surface on a conic spine) keeps its exact surface as its net, and beside it
@@ -68,48 +71,7 @@ const OP_CIRCLE_CHORD: &str = "surface::procedural_blend::exact::ExactRound::cir
 /// # Errors
 ///
 /// Those of reading the generator's control points.
-fn own_chord(net: &Surface) -> Result<Option<Implicit>> {
-    use crate::curve::curve::{Curve, CurveKind};
-    use crate::surface::surface::SurfaceKind;
-    match net.kind() {
-        SurfaceKind::Cone(_) | SurfaceKind::Plane(_) => Ok(AnalyticSupport::of(net)
-            .as_ref()
-            .map(AnalyticSupport::implicit)),
-        SurfaceKind::SurfOfRevolution(rev) => {
-            let Some(CurveKind::BSpline(line)) = rev.gen_curve().map(Curve::kind) else {
-                return Ok(None);
-            };
-            let (points, _) = line.control_polygon()?;
-            let (Some(p0), Some(p1)) = (points.first(), points.last()) else {
-                return Ok(None);
-            };
-            let position = rev.position();
-            let (o, axis) = (
-                position.origin(),
-                position.x_axis().cross(position.y_axis()),
-            );
-            let Ok(axis) = axis.unitize() else {
-                return Ok(None);
-            };
-            let (h0, h1) = ((*p0 - o).dot(axis), (*p1 - o).dot(axis));
-            let rho = |p: Point3, h: f64| (p - o - axis * h).length();
-            let (r0, r1) = (rho(*p0, h0), rho(*p1, h1));
-            if (h1 - h0).abs() <= EFF_ZERO * (1.0 + r0.max(r1)) {
-                return Ok(Some(Implicit::Plane {
-                    origin: o + axis * h0,
-                    normal: axis,
-                }));
-            }
-            Ok(Some(Implicit::Cone {
-                origin: o + axis * h0,
-                axis,
-                radius: r0,
-                tan_angle: (r1 - r0) / (h1 - h0),
-            }))
-        }
-        _ => Ok(None),
-    }
-}
+fn own_chord(net: &Surface) -> Result<Option<Implicit>> { panic!("not supported in this build (Molding)") }
 
 /// The class offsets follow the support normals. A chamfer's signed offsets instead
 /// follow the normals pointing towards the opposite foot. Recover that side from the
@@ -119,25 +81,7 @@ fn chord_sizes_match(
     supports: [&Surface; 2],
     chamfer: ChamferDefinition,
     inputs: &ClassInputs,
-) -> Result<bool> {
-    let [h0, h1] = inputs.offsets;
-    let [a, b] = supports;
-    let [uv0, uv1] = inputs.uv;
-    let n0 = a
-        .evaluate_normal(k, uv0, Side::Left, Side::Left)?
-        .unitize()?;
-    let n1 = b
-        .evaluate_normal(k, uv1, Side::Left, Side::Left)?
-        .unitize()?;
-    // Foot i is centre - h_i * n_i. Subtract the feet in this local frame so a
-    // translation of the part does not change the side decision.
-    let chord = n0 * h0 - n1 * h1;
-    let directed = [
-        if chord.dot(n0) >= 0.0 { h0 } else { -h0 },
-        if chord.dot(n1) <= 0.0 { h1 } else { -h1 },
-    ];
-    Ok(chamfer.matches_offsets(chamfer.offsets()?, directed))
-}
+) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
 /// The torus a round of the circle class is: a surface of revolution's, about its
 /// placement's axis, of the circle its generating arc is on (the centre of a rational quadratic
@@ -148,44 +92,7 @@ fn chord_sizes_match(
 /// # Errors
 ///
 /// Those of reading the arc's control polygon.
-fn own_torus(net: &Surface) -> Result<Option<Implicit>> {
-    use crate::curve::curve::{Curve, CurveKind};
-    use crate::surface::surface::SurfaceKind;
-    match net.kind() {
-        SurfaceKind::Torus(_) => Ok(AnalyticSupport::of(net)
-            .as_ref()
-            .map(AnalyticSupport::implicit)),
-        SurfaceKind::SurfOfRevolution(rev) => {
-            let Some(CurveKind::BSpline(arc)) = rev.gen_curve().map(Curve::kind) else {
-                return Ok(None);
-            };
-            let (points, _) = arc.control_polygon()?;
-            let [p0, p1, p2, ..] = points.as_slice() else {
-                return Ok(None);
-            };
-            let mid = (*p0 + *p2) * 0.5;
-            let (a, h) = ((*p0 - mid).length(), (mid - *p1).length());
-            if h.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
-                return Ok(None);
-            }
-            let centre = mid + (mid - *p1) * (a * a / (h * h));
-            let position = rev.position();
-            let (o, axis) = (
-                position.origin(),
-                position.x_axis().cross(position.y_axis()),
-            );
-            let along = (centre - o).dot(axis);
-            let across = (centre - o) - axis * along;
-            Ok(Some(Implicit::Torus {
-                centre: o + axis * along,
-                axis,
-                major: across.length(),
-                minor: (*p0 - centre).length(),
-            }))
-        }
-        _ => Ok(None),
-    }
-}
+fn own_torus(net: &Surface) -> Result<Option<Implicit>> { panic!("not supported in this build (Molding)") }
 
 /// Not upstream (#10876): the torus `net` is when it is a round of the circle class kept as
 /// its definition ([`ExactClass::Circle`], whose net is re-certified on that torus by an
@@ -195,25 +102,7 @@ fn own_torus(net: &Surface) -> Result<Option<Implicit>> {
 /// # Errors
 ///
 /// Those of reading the arc's control polygon.
-pub fn circle_round_torus(net: &Surface) -> Result<Option<(Point3, Vec3, f64, f64)>> {
-    let circle = matches!(
-        net.procedural_blend(),
-        Some(crate::surface::procedural_blend::BlendRef::Exact { round, .. })
-            if round.class() == ExactClass::Circle
-    );
-    if !circle {
-        return Ok(None);
-    }
-    Ok(match own_torus(net)? {
-        Some(Implicit::Torus {
-            centre,
-            axis,
-            major,
-            minor,
-        }) => Some((centre, axis, major, minor)),
-        _ => None,
-    })
-}
+pub fn circle_round_torus(net: &Surface) -> Result<Option<(Point3, Vec3, f64, f64)>> { panic!("not supported in this build (Molding)") }
 
 /// Not upstream (#10876): the torus a surface of revolution of a circular arc (or a torus) is,
 /// read off its generating arc's control polygon as the circle class's own check reads it,
@@ -223,17 +112,7 @@ pub fn circle_round_torus(net: &Surface) -> Result<Option<(Point3, Vec3, f64, f6
 /// # Errors
 ///
 /// Those of reading the arc's control polygon.
-pub fn revolved_circle_torus(net: &Surface) -> Result<Option<(Point3, Vec3, f64, f64)>> {
-    Ok(match own_torus(net)? {
-        Some(Implicit::Torus {
-            centre,
-            axis,
-            major,
-            minor,
-        }) => Some((centre, axis, major, minor)),
-        _ => None,
-    })
-}
+pub fn revolved_circle_torus(net: &Surface) -> Result<Option<(Point3, Vec3, f64, f64)>> { panic!("not supported in this build (Molding)") }
 
 /// The exact class of a round whose net is its definition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,31 +138,11 @@ pub enum ExactClass {
 impl ExactClass {
     /// The class of a classified spine, if it is one kept as a definition.
     #[must_use]
-    pub const fn of_spine(spine: BlendSpine) -> Option<Self> {
-        match spine {
-            BlendSpine::Line => Some(Self::Line),
-            BlendSpine::Circle => Some(Self::Circle),
-            BlendSpine::Point => Some(Self::Point),
-            BlendSpine::Conic => Some(Self::Conic),
-            BlendSpine::ConicPair => Some(Self::ConicPair),
-            BlendSpine::NodalQuartic => Some(Self::NodalQuartic),
-            BlendSpine::Traced => None,
-        }
-    }
+    pub const fn of_spine(spine: BlendSpine) -> Option<Self> { panic!("not supported in this build (Molding)") }
 
     /// Its name, for a refusal.
     #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Line => "line",
-            Self::Circle => "circle",
-            Self::Point => "point",
-            Self::Chord => "chord",
-            Self::Conic => "conic",
-            Self::ConicPair => "conic pair",
-            Self::NodalQuartic => "nodal quartic",
-        }
-    }
+    pub const fn name(self) -> &'static str { panic!("not supported in this build (Molding)") }
 }
 
 /// The definition of an exact round: its supports, its ball, its section, its leader and
@@ -325,33 +184,7 @@ impl ExactRound {
         radius: f64,
         leader: Option<&BSplineCurve>,
         inputs: ClassInputs,
-    ) -> Result<Self> {
-        if !(radius.is_finite() && radius > 0.0) {
-            return Err(SolidError::invalid_input(
-                "surface::procedural_blend::exact::ExactRound::create",
-                "the ball's radius is finite and positive",
-            ));
-        }
-        // a support that is itself an exact round (a corner ball's rounds) is kept as its
-        // surface: its definition is its own face's, so definitions never nest here
-        let support = |s: &Surface| -> Result<Box<Surface>> {
-            let mut c = s.copy(k)?;
-            c.set_exact_round(None);
-            Ok(Box::new(c))
-        };
-        let [a, b] = supports;
-        Ok(Self {
-            class,
-            supports: [support(a)?, support(b)?],
-            radius,
-            order: 1,
-            chamfer: None,
-            sagitta: 0.0,
-            leader: leader.cloned(),
-            inputs,
-            map: LeaderMap::default(),
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// A chamfer, the chord (between planes, #2486; round a circle, #17875), of the sizes
     /// `chamfer`, on copies of `supports`, its offsets the inputs' (their sizes `chamfer`
@@ -367,31 +200,7 @@ impl ExactRound {
         chamfer: ChamferDefinition,
         leader: Option<&BSplineCurve>,
         inputs: ClassInputs,
-    ) -> Result<Self> {
-        if !chord_sizes_match(k, supports, chamfer, &inputs)? {
-            return Err(SolidError::invalid_input(
-                "surface::procedural_blend::exact::ExactRound::chord",
-                "the chamfer's sizes do not give its offsets",
-            ));
-        }
-        let support = |s: &Surface| -> Result<Box<Surface>> {
-            let mut c = s.copy(k)?;
-            c.set_exact_round(None);
-            Ok(Box::new(c))
-        };
-        let [a, b] = supports;
-        Ok(Self {
-            class: ExactClass::Chord,
-            supports: [support(a)?, support(b)?],
-            radius: 0.0,
-            order: 0,
-            chamfer: Some(chamfer),
-            sagitta: 0.0,
-            leader: leader.cloned(),
-            inputs,
-            map: LeaderMap::default(),
-        })
-    }
+    ) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// A chamfer's sizes (the chord).
     #[must_use]
@@ -407,21 +216,7 @@ impl ExactRound {
     ///
     /// `InvalidInput` for a definition that is not the chord, and for a sagitta not finite or
     /// past its bound at the chamfer's sizes ([`BeadDefinition::new`]).
-    pub fn with_sagitta(mut self, sagitta: f64) -> Result<Self> {
-        if sagitta == 0.0 {
-            self.sagitta = 0.0;
-            return Ok(self);
-        }
-        let (ExactClass::Chord, Some(chamfer)) = (self.class, self.chamfer) else {
-            return Err(SolidError::invalid_input(
-                "surface::procedural_blend::exact::ExactRound::with_sagitta",
-                "only the chord (order 0) bulges to an arc",
-            ));
-        };
-        BeadDefinition::new(chamfer, sagitta)?;
-        self.sagitta = sagitta;
-        Ok(self)
-    }
+    pub fn with_sagitta(mut self, sagitta: f64) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The order-0 section's sagitta: 0 for the chord and for every round.
     #[must_use]
@@ -505,47 +300,7 @@ impl ExactRound {
     /// bound of 0 and no mark, and the first reader that certifies refused the body (T-4533).
     /// Reading a record with the setting off takes the stated bound without this
     /// ([`super::convert::definition_surface`], §4.7).
-    pub fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        if self.class == ExactClass::Circle {
-            self.supports_distance(k, net)?;
-            return Ok(0.0);
-        }
-        let [a, b] = &self.supports;
-        let blend = classify_supports(k, [a, b], &self.inputs)?;
-        // (#17875) the chord of the circle class: a line turned about the faces' axis
-        if self.class == ExactClass::Chord && blend.spine == BlendSpine::Circle {
-            self.circle_chord_distance(k, net, &blend)?;
-            return Ok(0.0);
-        }
-        // the chord (#2486): a line spine between planes, of sizes that give its offsets
-        let (reclassified, surface) = if self.class == ExactClass::Chord {
-            let planes = blend.faces.iter().all(|f| f.kind == QuadricKind::Plane);
-            let sized = match self.chamfer {
-                Some(c) if planes => chord_sizes_match(k, [a, b], c, &self.inputs)?,
-                _ => false,
-            };
-            let chord = blend.spine == BlendSpine::Line && planes && sized;
-            (
-                chord.then_some(ExactClass::Chord.name()),
-                arc_section_implicit(&blend, self.sagitta).map(ClassSurface::Implicit),
-            )
-        } else {
-            (
-                ExactClass::of_spine(blend.spine).map(ExactClass::name),
-                class_surface(&blend, self.leader.as_ref(), &self.map),
-            )
-        };
-        check_exact_net(
-            k,
-            net,
-            &ExactNetCheck {
-                class: self.class.name(),
-                reclassified,
-                surface,
-            },
-        )?;
-        Ok(0.0)
-    }
+    pub fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
     /// A round of the circle class: the torus `net` is ([`own_torus`]: its revolution's
     /// axis and generating circle, or its torus label), proved to hold its form to rounding
@@ -564,56 +319,7 @@ impl ExactRound {
     /// `InvalidInput` for supports of another class or with no torus, a net of no torus, a
     /// net off its torus, or a torus further from the class's than the tolerance; those of
     /// reading the supports' quadrics, the net's NURBS form and [`lies_on`].
-    pub fn supports_distance(&self, k: &Kernel, net: &Surface) -> Result<f64> {
-        let refused = |why| SolidError::invalid_input(OP_CIRCLE, why);
-        let [a, b] = &self.supports;
-        let blend = classify_supports(k, [a, b], &self.inputs)?;
-        if ExactClass::of_spine(blend.spine) != Some(ExactClass::Circle) {
-            return Err(refused(
-                "the supports classified again are not of the class the definition names",
-            ));
-        }
-        let Some(ClassSurface::Implicit(Implicit::Torus {
-            centre,
-            axis,
-            major,
-            minor,
-        })) = class_surface(&blend, self.leader.as_ref(), &self.map)
-        else {
-            return Err(refused("the supports give the class no torus"));
-        };
-        let form = crate::blend::fillet_section::station::as_b_spline(k, net)?
-            .ok_or_else(|| refused("the net has no NURBS form to check"))?;
-        let own = own_torus(net)?.ok_or_else(|| refused("the net is no torus"))?;
-        if !lies_on(&form, &own)? {
-            return Err(refused("the net is off its own torus"));
-        }
-        let Implicit::Torus {
-            centre: c,
-            axis: d,
-            major: big_r,
-            minor: r,
-        } = own
-        else {
-            return Err(refused("the net's own surface is no torus"));
-        };
-        // every point of the net's torus moves to the class's torus by at most: the turn of
-        // its axis (an angle, over the torus's reach from its centre), the move of its
-        // centre, and the change of its radii
-        let turn = det::atan2(d.cross(axis).length(), d.dot(axis).abs());
-        let distance =
-            turn * (big_r + r) + (c - centre).length() + (big_r - major).abs() + (r - minor).abs();
-        let within = matches!(
-            distance.partial_cmp(&self.inputs.tol),
-            Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
-        );
-        if !within {
-            return Err(refused(
-                "the net's torus is further from the class's than the tolerance",
-            ));
-        }
-        Ok(distance)
-    }
+    pub fn supports_distance(&self, k: &Kernel, net: &Surface) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
     /// Not the fork (#17875): a chamfer of the circle class (the chord turned about the
     /// faces' common axis, WR-421): the surface `net` is by its own form ([`own_chord`]: a
@@ -643,115 +349,7 @@ impl ExactRound {
         k: &Kernel,
         net: &Surface,
         blend: &crate::blend::fillet_exact::class::ExactBlend,
-    ) -> Result<f64> {
-        let refused = |why| SolidError::invalid_input(OP_CIRCLE_CHORD, why);
-        let sized = self
-            .chamfer
-            .is_some_and(|c| c.holds(self.inputs.offsets.map(f64::abs)));
-        if !sized {
-            return Err(refused("the chord's sizes do not give its offsets"));
-        }
-        if self.sagitta != 0.0 {
-            return Err(refused("a chord turned about an axis has no sagitta"));
-        }
-        let class = circle_chord_implicit(blend)
-            .ok_or_else(|| refused("the supports give the chord no surface"))?;
-        let form = crate::blend::fillet_section::station::as_b_spline(k, net)?
-            .ok_or_else(|| refused("the net has no NURBS form to check"))?;
-        let own = own_chord(net)?.ok_or_else(|| refused("the net is no cone, plane or annulus"))?;
-        if !lies_on(&form, &own)? {
-            return Err(refused("the net is off its own surface"));
-        }
-        // the net's control points (it lies in their hull), homogeneous where rational
-        let nurb = form
-            .gw_nurb()
-            .ok_or_else(|| refused("the net has no NURBS form to check"))?;
-        let mut points = Vec::new();
-        for c in nurb.cpts().into_iter().flatten() {
-            #[allow(clippy::float_cmp)] // the "no weight" marker, as stored
-            let w = if c.w == crate::nurbs::math::NOW {
-                1.0
-            } else {
-                c.w
-            };
-            if !(w.is_finite() && w > 0.0) {
-                return Err(refused("the net's weights are not positive"));
-            }
-            points.push(Vec3::new(c.x, c.y, c.z) * (1.0 / w));
-        }
-        let distance = match (class, own) {
-            (
-                Implicit::Cone {
-                    origin: o,
-                    axis: d,
-                    radius: r,
-                    tan_angle: t,
-                },
-                Implicit::Cone {
-                    origin: o2,
-                    axis: d2,
-                    radius: r2,
-                    tan_angle: t2,
-                },
-            ) => {
-                let (mut reach, mut low, mut high) = (0.0_f64, f64::INFINITY, f64::NEG_INFINITY);
-                for x in &points {
-                    reach = reach.max((*x - o).length());
-                    let h = (*x - o).dot(d);
-                    low = low.min(h);
-                    high = high.max(h);
-                }
-                let sense = d2.dot(d).signum();
-                let turn = det::atan2(d2.cross(d).length(), d2.dot(d).abs());
-                let shift = o2 - o;
-                let apart = (shift - d * shift.dot(d)).length();
-                let z0 = shift.dot(d);
-                // the radii at height h along the class's axis, the net's taken sign by sign
-                // (its implicit squares them), the better of the two signs over both ends
-                let gap = |sign: f64| {
-                    [low, high]
-                        .into_iter()
-                        .map(|h| ((r + t * h) - sign * (r2 + t2 * sense * (h - z0))).abs())
-                        .fold(0.0_f64, f64::max)
-                };
-                let scale = reach + r.abs() + r2.abs() + shift.length();
-                turn * reach * (1.0 + t2.abs())
-                    + apart
-                    + gap(1.0).min(gap(-1.0))
-                    + 64.0 * f64::EPSILON * scale * (1.0 + t.abs() + t2.abs())
-            }
-            (
-                Implicit::Plane {
-                    origin: o,
-                    normal: n,
-                },
-                Implicit::Plane {
-                    origin: o2,
-                    normal: n2,
-                },
-            ) => {
-                let reach = points
-                    .iter()
-                    .map(|x| (*x - o).length())
-                    .fold(0.0_f64, f64::max);
-                let turn = det::atan2(n2.cross(n).length(), n2.dot(n).abs());
-                turn * (reach + (o2 - o).length())
-                    + (o2 - o).dot(n).abs()
-                    + 64.0 * f64::EPSILON * (reach + (o2 - o).length())
-            }
-            _ => return Err(refused("the net is not of the chord's form")),
-        };
-        let within = matches!(
-            distance.partial_cmp(&self.inputs.tol),
-            Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
-        );
-        if !within {
-            return Err(refused(
-                "the net is further from the chord's surface than the tolerance",
-            ));
-        }
-        Ok(distance)
-    }
+    ) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
     /// Moves the definition with its net (`Transform`): the supports, the leader and the
     /// centre by the same motion; a uniform scale scales the radius, the offsets and the
@@ -767,35 +365,7 @@ impl ExactRound {
         rotate_n_move: &Axis2Placement,
         scale: Option<Vec3>,
         depth: usize,
-    ) -> Result<()> {
-        let mut factor = 1.0;
-        if let Some(sc) = scale {
-            #[allow(clippy::neg_cmp_op_on_partial_ord)] // refuses NaN too
-            if !are_same(sc.x, sc.y) || !are_same(sc.x, sc.z) || !(sc.x > EFF_ZERO) {
-                return Err(SolidError::invalid_input(
-                    OP_TRANSFORM,
-                    "an exact round moves rigidly or by a uniform scale",
-                ));
-            }
-            factor = sc.x;
-        }
-        for support in &mut self.supports {
-            support.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-        }
-        if let Some(leader) = self.leader.as_mut() {
-            leader.transform(rotate_n_move, scale)?;
-        }
-        let c: Point3 = self.inputs.centre * factor;
-        self.inputs.centre = rotate_n_move.transform_point(c);
-        for o in &mut self.inputs.offsets {
-            *o *= factor;
-        }
-        self.inputs.tol *= factor;
-        self.radius *= factor;
-        self.chamfer = self.chamfer.map(|c| c.scaled(factor));
-        self.sagitta *= factor;
-        Ok(())
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 }
 
 #[cfg(test)]

@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The B-spline volume `SmBSplineVolume`: a trivariate NURBS map from parameter space
 //! to projection space, the [`VolumeKind::BSpline`] simple map of a
 //! [`Volume`](crate::surface::volume::Volume).
@@ -161,13 +164,7 @@ pub struct BSplineVolume {
 }
 
 /// Runs `sm_FixupKnotVector(.., SM_EFF_ZERO_PARAM)` on the three knot vectors.
-fn fixup_knots(nurb: &mut NurbVolume) {
-    // Edit knot values: close knots (knotSpacing<ScaledZero) become same and
-    //                   near knots (ScaledZero<KnotSpacing<sTol2d) are seperated by more than sTol2d.
-    for dir in 0..3 {
-        fixup_knot_vector(nurb.knots_mut(dir), EFF_ZERO_PARAM);
-    }
-}
+fn fixup_knots(nurb: &mut NurbVolume) { panic!("not supported in this build (Molding)") }
 
 /// Equivalence of two NURBS volume records (`AreEqual_gw_VOLUME`): always `false`
 /// in upstream's build (`N_VolumesAreEqual` needs `USE_VOLUMES`).
@@ -189,40 +186,19 @@ pub const fn are_equal_nurb_volumes(
 /// # Errors
 ///
 /// Always `SM_ERR`.
-pub fn load_nlib_transform(t: &Transform, volume: &mut BSplineVolume) -> Result<()> {
-    let _ = (t, volume);
-    Err(SolidError::surface(
-        OP_LOAD,
-        SurfaceFailure::BSplineVolumeUnsupported,
-    ))
-}
+pub fn load_nlib_transform(t: &Transform, volume: &mut BSplineVolume) -> Result<()> { panic!("not supported in this build (Molding)") }
 
 impl BSplineVolume {
     /// A B-spline volume over a copy of `nurb` with its knot vectors fixed up
     /// (`SmBSplineVolume(const SmContext*, const gw_VOLUME*)`).
     #[must_use]
-    pub fn new(nurb: NurbVolume) -> Self {
-        let mut nurb = nurb;
-        fixup_knots(&mut nurb);
-        Self {
-            nurb,
-            out_of_bounds_enabled: false,
-        }
-    }
+    pub fn new(nurb: NurbVolume) -> Self { panic!("not supported in this build (Molding)") }
 
     /// The copy constructor's own part (`SmBSplineVolume(const SmBSplineVolume&,
     /// SmBoolean)`): a copy of the record with its knot vectors fixed up again, and
     /// the out-of-bounds flag.
     #[must_use]
-    pub fn copy(&self) -> Self {
-        // fetch the source NurbVolume, copy and store m_pNurb
-        let mut nurb = self.nurb.clone();
-        fixup_knots(&mut nurb);
-        Self {
-            nurb,
-            out_of_bounds_enabled: self.out_of_bounds_enabled,
-        }
-    }
+    pub fn copy(&self) -> Self { panic!("not supported in this build (Molding)") }
 
     /// The NURBS record (`GetGwNurbPointer`, `GetOrCreateGwNurbPointer`,
     /// `smGet_gw_VOLUME`).
@@ -254,33 +230,12 @@ impl BSplineVolume {
     /// [`VolumeParam::All`] and (after upstream's error message) any other
     /// direction (`GetDegree`).
     #[must_use]
-    pub fn degree(&self, param: VolumeParam) -> usize {
-        let [p, q, r] = self.nurb.degrees();
-        match param {
-            VolumeParam::U => p,
-            VolumeParam::V => q,
-            VolumeParam::W => r,
-            _ => p.max(q).max(r),
-        }
-    }
+    pub fn degree(&self, param: VolumeParam) -> usize { panic!("not supported in this build (Molding)") }
 
     /// The parameter box spanned by the first and last knots
     /// (`GetNaturalParamDomain`).
     #[must_use]
-    pub fn natural_param_domain(&self) -> Extent3d {
-        let ends = |dir: usize| {
-            let k = self.nurb.knots(dir);
-            (
-                k.first().copied().unwrap_or(0.0),
-                k.last().copied().unwrap_or(0.0),
-            )
-        };
-        let (u0, u1) = ends(0);
-        let (v0, v1) = ends(1);
-        let (w0, w1) = ends(2);
-        // return bounded volume min/max knot values
-        Extent3d::from_points(Vec3::new(u0, v0, w0), Vec3::new(u1, v1, w1))
-    }
+    pub fn natural_param_domain(&self) -> Extent3d { panic!("not supported in this build (Molding)") }
 
     /// The distinct knots of direction `param` (`U`, `V`, else `W`) and their
     /// multiplicities, limited to `ivl` when given (`GetKnots`, through
@@ -293,16 +248,7 @@ impl BSplineVolume {
         &self,
         param: VolumeParam,
         ivl: Option<&Extent1d>,
-    ) -> Result<(Vec<f64>, Vec<usize>)> {
-        let dir = match param {
-            VolumeParam::U => 0,
-            VolumeParam::V => 1,
-            _ => 2,
-        };
-        // pass the call along
-        let kv = KnotVector::from_slice(self.nurb.knots(dir))?;
-        Ok(get_knots(&kv, ivl))
-    }
+    ) -> Result<(Vec<f64>, Vec<usize>)> { panic!("not supported in this build (Molding)") }
 
     /// Position and partial derivatives of the parameter point (`EvaluateSimple`):
     /// `SM_ERR` in upstream's build.
@@ -315,13 +261,7 @@ impl BSplineVolume {
         param_point: Point3,
         n: usize,
         opts: &EvalOptions,
-    ) -> Result<Vec<Vec3>> {
-        let _ = (param_point, n, opts);
-        Err(SolidError::surface(
-            OP_EVAL,
-            SurfaceFailure::BSplineVolumeUnsupported,
-        ))
-    }
+    ) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
     /// Projection-space boxes of the volume (`EvaluateBoundingBoxSimple`): the
     /// axis-aligned box `proj_box` and the pseudo box `proj_pseudo_box` (based on
@@ -339,81 +279,7 @@ impl BSplineVolume {
         param_pseudo_box: Option<&PseudoBox>,
         mut proj_box: Option<&mut Extent3d>,
         mut proj_pseudo_box: Option<&mut PseudoBox>,
-    ) -> Result<()> {
-        let _ = param_pseudo_box;
-        // no work - no output
-        if proj_box.is_none() && proj_pseudo_box.is_none() {
-            return Ok(());
-        }
-
-        let natural_uvw_domain = self.natural_param_domain();
-        let [m, n, o] = self.nurb.cp_hi();
-
-        // First make sure interval sent in is valid
-        if !param_box.is_contained_by(&natural_uvw_domain, EFF_ZERO) {
-            return Err(SolidError::InvalidInput {
-                operation: OP_BOX,
-                reason: "parameter box outside the natural domain",
-            });
-        }
-
-        // initialize pProjBox
-        if let Some(b) = proj_box.as_deref_mut() {
-            b.init();
-        }
-
-        // Compute the basis vectors of the PseudoBox using the control polygon
-        if let Some(pb) = proj_pseudo_box.as_deref_mut() {
-            let cp = |i: usize, j: usize| {
-                self.nurb
-                    .cpt(i, j, 0)
-                    .map(to_euclid)
-                    .ok_or(SolidError::InvalidInput {
-                        operation: OP_BOX,
-                        reason: "control point outside the mesh",
-                    })
-            };
-            let p000 = cp(0, 0)?;
-            let p100 = cp(m, 0)?;
-            let p010 = cp(0, n)?;
-            let p110 = cp(m, n)?;
-
-            let v1 = (p000 - p100) + (p010 - p110);
-            let v2 = (p000 - p010) + (p100 - p110);
-            let v1_ls = v1.length_squared();
-            if v1_ls > EFF_ZERO_SQ {
-                // cannot fail: v1 is not zero, so one of the fallback axes works
-                let [b1, b2, b3] = v1.make_unit_ortho_vectors(Some(v2))?;
-                // Initialize it; upstream ignores the SetBasis status (an
-                // orthonormal basis passes)
-                *pb = PseudoBox::new();
-                let _ = pb.set_basis(b1, b2, b3);
-            } else {
-                // initialize it
-                pb.init_basis(); // set basis vectors to unit orthogaonal
-                pb.init(); // init intervals to [SM_BIG_DOUBLE -SM_BIG_DOUBLE]
-            }
-        }
-
-        // iter over the BSpline VolumeMesh ControlPoints
-        for i in 0..=m {
-            for j in 0..=n {
-                for k in 0..=o {
-                    let Some(c) = self.nurb.cpt(i, j, k) else {
-                        continue;
-                    };
-                    let point = to_euclid(c);
-                    if let Some(b) = proj_box.as_deref_mut() {
-                        b.add_point(point);
-                    }
-                    if let Some(pb) = proj_pseudo_box.as_deref_mut() {
-                        pb.add_point(point);
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// The projection-space iso-parametric curve with the two parameters of
     /// `constant_params` fixed (`EvaluateIsoParametricCurveSimple`): `SM_ERR` in
@@ -429,13 +295,7 @@ impl BSplineVolume {
         iso_param2: f64,
         tol3d: f64,
         param_domain: Option<&Extent3d>,
-    ) -> Result<Curve> {
-        let _ = (constant_params, iso_param1, iso_param2, tol3d, param_domain);
-        Err(SolidError::surface(
-            OP_ISO,
-            SurfaceFailure::BSplineVolumeUnsupported,
-        ))
-    }
+    ) -> Result<Curve> { panic!("not supported in this build (Molding)") }
 
     /// A Newton start point for inverting `proj_point` (`InvEvaluateGuessPointSimple`):
     /// the Greville-style average of the knots of the control point closest to
@@ -445,54 +305,7 @@ impl BSplineVolume {
     ///
     /// [`SolidError::InvalidInput`] when a knot vector is too short for the control
     /// mesh (upstream reads past its end).
-    pub fn inv_evaluate_guess_point_simple(&self, proj_point: Point3) -> Result<Vec<Point3>> {
-        let [m, n, o] = self.nurb.cp_hi();
-        let (mut i_min, mut j_min, mut k_min) = (0usize, 0usize, 0usize);
-        let mut min_dist2 = BIG_DOUBLE;
-
-        // find closest ControlPoint to crProjPoint
-        for i in 0..=m {
-            for j in 0..=n {
-                for k in 0..=o {
-                    let Some(c) = self.nurb.cpt(i, j, k) else {
-                        continue;
-                    };
-                    let point = c.to_euclid();
-                    // get CPoint/TargetPoint distance
-                    let this_dist2 = proj_point.distance_squared(point);
-                    // save closest point
-                    if this_dist2 < min_dist2 {
-                        min_dist2 = this_dist2;
-                        i_min = i;
-                        j_min = j;
-                        k_min = k;
-                    }
-                }
-            }
-        }
-
-        // get u, v, w guesses
-        let [p, q, r] = self.nurb.degrees();
-        let avg = |dir: usize, start: usize, deg: usize| -> Result<f64> {
-            let knots = self.nurb.knots(dir);
-            let mut sum = 0.0;
-            for i in 0..=deg {
-                sum += start
-                    .checked_add(i)
-                    .and_then(|x| knots.get(x))
-                    .copied()
-                    .ok_or(SolidError::InvalidInput {
-                        operation: OP_GUESS,
-                        reason: "knot vector shorter than the control mesh",
-                    })?;
-            }
-            Ok(sum / (deg as f64 + 1.0))
-        };
-        let u = avg(0, i_min, p)?;
-        let v = avg(1, j_min, q)?;
-        let w = avg(2, k_min, r)?;
-        Ok(vec![Vec3::new(u, v, w)])
-    }
+    pub fn inv_evaluate_guess_point_simple(&self, proj_point: Point3) -> Result<Vec<Point3>> { panic!("not supported in this build (Molding)") }
 
     /// Whether the parameter space is bounded (`IsBoundedSimple`): always.
     #[must_use]
@@ -514,22 +327,7 @@ impl BSplineVolume {
         inv_orient_map: Option<&Transform>,
         rotate_n_move: &Axis2Placement,
         scale: Option<Vec3>,
-    ) -> Result<()> {
-        // build InvOrient(Transform(Orient())) transform SMLib style
-        let mut t = Transform::IDENTITY; // identity mapping with no OrientMap
-                                         // Orient
-        if let Some(o) = orient_map {
-            t.concat_transform(o);
-        }
-        // Transform
-        t.transform_simple(rotate_n_move, scale);
-        // InvOrient
-        if let Some(inv) = inv_orient_map {
-            t.concat_transform(inv);
-        }
-        // apply the transformation to the volume
-        load_nlib_transform(&t, self)
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// Builds the out-space mirror about the plane through `plane_pt` with normal
     /// `plane_normal` into the control points (`MirrorSimple`): the transform
@@ -545,22 +343,7 @@ impl BSplineVolume {
         inv_orient_map: Option<&Transform>,
         plane_pt: Point3,
         plane_normal: Vec3,
-    ) -> Result<()> {
-        // build InvOrient(Mirror(Orient())) transform SMLib style
-        let mut t = Transform::IDENTITY; // identity mapping with no OrientMap
-                                         // Orient
-        if let Some(o) = orient_map {
-            t.concat_transform(o);
-        }
-        // Mirror (its status is ignored upstream)
-        ignore_status(t.mirror_simple(plane_pt, plane_normal))?;
-        // InvOrient
-        if let Some(inv) = inv_orient_map {
-            t.concat_transform(inv);
-        }
-        // apply the transformation to the volume
-        load_nlib_transform(&t, self)
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// Reads a B-spline volume from a database stream (`ReadFromDB`): `SM_ERR` in
     /// upstream's build, before anything is read.
@@ -568,13 +351,7 @@ impl BSplineVolume {
     /// # Errors
     ///
     /// Always `SM_ERR`.
-    pub fn read_from_db(version: u64) -> Result<Self> {
-        let _ = version;
-        Err(SolidError::surface(
-            OP_READ,
-            SurfaceFailure::BSplineVolumeUnsupported,
-        ))
-    }
+    pub fn read_from_db(version: u64) -> Result<Self> { panic!("not supported in this build (Molding)") }
 }
 
 /// `TO_EUCLID` of a control point (divides by `w`; a missing `z` becomes `0`).

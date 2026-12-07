@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): this file was edited for the
+// `joins_lie_on_faces` flag, which skips the end-of-operation `Stitch::finish_joins` covers for a capped
+// linear sweep. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmBrep` part 4: deleting edges and vertices from a B-rep (the Euler-style
 //! topology surgery behind face merging and wire removal), stitching faces,
 //! shrinking geometry to the used domains, and the B-rep destructor.

@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The setback corner: where rounds meet at a vertex and stop short of it, each at its
 //! setback, the hole they leave is filled by patches that meet the rounds and the faces to
 //! the order asked (tangent, G1, or curvature continuous, G2).
@@ -188,25 +191,13 @@ fn defect(why: &'static str) -> SolidError {
 
 /// [`defect`] with the `SM_ERR_NULL_POINTER` status of the `NER` it replaces.
 #[track_caller]
-fn missing_defect(why: &'static str) -> SolidError {
-    Failure::new(OP, BlendFailure::Defect { why })
-        .with_status(SM_ERR_NULL_POINTER)
-        .into_error()
-}
+fn missing_defect(why: &'static str) -> SolidError { panic!("not supported in this build (Molding)") }
 
 /// A fill given to [`containment`] or [`containment_kept`] that is not one [`fill_hole`]
 /// builds ([`CornerInput::FillNotFromSetbackSplit`], status `SM_ERR`): the functions are
 /// public and take the fill as it is.
 #[track_caller]
-fn fill_not_from_split() -> SolidError {
-    SolidError::blend(
-        OP,
-        BlendFailure::CornerInputInvalid {
-            input: CornerInput::FillNotFromSetbackSplit,
-            entity: None,
-        },
-    )
-}
+fn fill_not_from_split() -> SolidError { panic!("not supported in this build (Molding)") }
 
 /// An ease of the setback corner that stops at `stop` ([`BlendFailure::EaseNotBuilt`],
 /// status `SM_ERR`).
@@ -249,85 +240,22 @@ fn put(v: &mut [f64], i: usize, x: f64) -> Result<()> {
 
 /// `sm_SplitBezier`: the Bezier coefficients `coef` (degree `coef.len() - 1`) split at `t`
 /// by de Casteljau: the left part on `[0, t]`, the right on `[t, 1]`.
-fn split_bezier(coef: &[f64], t: f64) -> Result<(Vec<f64>, Vec<f64>)> {
-    let n = coef.len().checked_sub(1).ok_or_else(past_table)?;
-    let mut work = coef.to_vec();
-    let mut left = coef.to_vec();
-    let mut right = coef.to_vec();
-    put(&mut left, 0, at(&work, 0)?)?;
-    put(&mut right, n, at(&work, n)?)?;
-    for k in 1..=n {
-        for j in 0..=(n - k) {
-            let x = (1.0 - t) * at(&work, j)? + t * at(&work, j + 1)?;
-            put(&mut work, j, x)?;
-        }
-        put(&mut left, k, at(&work, 0)?)?;
-        put(&mut right, n - k, at(&work, n - k)?)?;
-    }
-    Ok((left, right))
-}
+fn split_bezier(coef: &[f64], t: f64) -> Result<(Vec<f64>, Vec<f64>)> { panic!("not supported in this build (Molding)") }
 
 /// `sm_RestrictBezier`: the Bernstein coefficients on `[s0, s1]` (`0 <= s0 < s1 <= 1`) of the
 /// polynomial whose coefficients on `[0, 1]` are `coef`: its part left of `s1`, then that
 /// part's right of `s0 / s1`.
-fn restrict_bezier(coef: &mut Vec<f64>, s0: f64, s1: f64) -> Result<()> {
-    let (left, _) = split_bezier(coef, s1)?;
-    let (_, right2) = split_bezier(&left, if s1 > 0.0 { s0 / s1 } else { 0.0 })?;
-    *coef = right2;
-    Ok(())
-}
+fn restrict_bezier(coef: &mut Vec<f64>, s0: f64, s1: f64) -> Result<()> { panic!("not supported in this build (Molding)") }
 
 /// `sm_EaseLawOnSpan`: the law's Bernstein coefficients (degree 5) on the span `[a, b]` of the
 /// rail parameter, given the ramps: on a span inside one ramp its smoothstep restricted
 /// there; elsewhere the constant `w` is 1 on the side of a ramp's `to`, 0 on the side of its
 /// `from`, the largest over the ramps. A span where two ramps disagree (one easing, another
 /// already 1) is refused (`SM_ERR`).
-fn ease_law_on_span(ramps: &[EaseRamp], a: f64, b: f64) -> Result<Vec<f64>> {
-    let mut coef = vec![0.0; 6];
-    let mut constant = 0.0;
-    let mut easing = false;
-    let m = 0.5 * (a + b);
-    for ramp in ramps {
-        let lo = ramp.from.min(ramp.to);
-        let hi = ramp.from.max(ramp.to);
-        let rising = ramp.from < ramp.to;
-        if m > lo && m < hi {
-            if easing {
-                return Err(ease_stop(EaseStop::RampsOverlap)); // two ramps over one span
-            }
-            easing = true;
-            let mut ramp_coef: Vec<f64> = (0..6)
-                .map(|i| if (i >= 3) == rising { 1.0 } else { 0.0 })
-                .collect();
-            restrict_bezier(&mut ramp_coef, (a - lo) / (hi - lo), (b - lo) / (hi - lo))?;
-            coef = ramp_coef;
-        } else {
-            let beyond_to = if rising { m >= hi } else { m <= lo };
-            if beyond_to {
-                constant = 1.0;
-            }
-        }
-    }
-    if easing {
-        if constant != 0.0 {
-            // a ramp easing where another is already through
-            return Err(ease_stop(EaseStop::RampsOverlap));
-        }
-        return Ok(coef);
-    }
-    coef.fill(constant);
-    Ok(coef)
-}
+fn ease_law_on_span(ramps: &[EaseRamp], a: f64, b: f64) -> Result<Vec<f64>> { panic!("not supported in this build (Molding)") }
 
 /// `sm_Binomial`: `n` choose `k` as a double, by the running product.
-fn binomial(n: usize, k: usize) -> Result<f64> {
-    let mut d = 1.0;
-    for i in 1..=k {
-        let top = (n + i).checked_sub(k).ok_or_else(past_table)?;
-        d = d * top as f64 / i as f64;
-    }
-    Ok(d)
-}
+fn binomial(n: usize, k: usize) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// `sm_RaiseKnot`: inserts into `surf`, in direction `dir`, the knot `knot` up to
 /// multiplicity `mult` (counting knots within `tol` of it as the same).
@@ -337,26 +265,7 @@ fn raise_knot(
     knot: f64,
     mult: usize,
     tol: f64,
-) -> Result<()> {
-    let canonical = surf.canonical()?;
-    let (knots, mults) = if dir == SurfParamType::U {
-        (&canonical.u_knots, &canonical.u_multiplicities)
-    } else {
-        (&canonical.v_knots, &canonical.v_multiplicities)
-    };
-    let mut have = 0;
-    let mut knot = knot;
-    for (i, &existing) in knots.iter().enumerate() {
-        if (existing - knot).abs() <= tol {
-            have = mults.get(i).copied().ok_or_else(past_table)?;
-            knot = existing;
-        }
-    }
-    if have < mult {
-        surf.insert_one_knot(knot, mult - have, dir)?;
-    }
-    Ok(())
-}
+) -> Result<()> { panic!("not supported in this build (Molding)") }
 
 /// The interval of `domain` in `dir` (u for [`SurfParamType::U`], else v).
 pub fn interval_in(domain: &Extent2d, dir: SurfParamType) -> crate::geom::extent1d::Extent1d {
@@ -368,13 +277,7 @@ pub fn interval_in(domain: &Extent2d, dir: SurfParamType) -> crate::geom::extent
 }
 
 /// The UV point at `along` in the rails' direction `dir` and `across` in the other.
-pub fn uv_at(dir: SurfParamType, along: f64, across: f64) -> Point2 {
-    if dir == SurfParamType::U {
-        Point2::new(along, across)
-    } else {
-        Point2::new(across, along)
-    }
-}
+pub fn uv_at(dir: SurfParamType, along: f64, across: f64) -> Point2 { panic!("not supported in this build (Molding)") }
 
 /// `SmBlendSetback::EaseSurface` (the fork's `sm_EaseSurface`, moved here unchanged): the
 /// surface whose sections ease from `from`'s to `to`'s over the ramps along `along`, the
@@ -396,20 +299,7 @@ pub fn ease_surface(
     to: &BSplineSurface,
     along: SurfParamType,
     ramps: &[EaseRamp],
-) -> Result<BSplineSurface> {
-    let across = if along == SurfParamType::U {
-        SurfParamType::V
-    } else {
-        SurfParamType::U
-    };
-    let (a, b) = ease_prologue(
-        EaseSide::Net(Box::new(from.clone())),
-        EaseSide::Net(Box::new(to.clone())),
-        along,
-        across,
-    )?;
-    ease_nets(a, b, along, across, ramps)
-}
+) -> Result<BSplineSurface> { panic!("not supported in this build (Molding)") }
 
 /// [`ease_surface`] of two fillet surfaces that may be the fork's procedural blends
 /// (`SmProceduralBlend`): the fork's `EaseSurface`
@@ -427,39 +317,7 @@ pub fn ease_surface_of(
     to: &Surface,
     along: SurfParamType,
     ramps: &[EaseRamp],
-) -> Result<BSplineSurface> {
-    let part = |s: &Surface| -> Result<BSplineSurface> {
-        Ok(crate::topology::brep::p3::with_nurb(k, s)?
-            .ok_or_else(|| {
-                SolidError::blend(
-                    OP,
-                    BlendFailure::EaseGeometryNotBSpline(
-                        crate::error::blend::EaseGeometry::RoundSurface,
-                    ),
-                )
-            })?
-            .into_owned())
-    };
-    let blend = |s: &Surface| matches!(s.kind(), SurfaceKind::ProceduralBlend(_));
-    if !blend(from) && !blend(to) {
-        return ease_surface(&part(from)?, &part(to)?, along, ramps);
-    }
-    let across = if along == SurfParamType::U {
-        SurfParamType::V
-    } else {
-        SurfParamType::U
-    };
-    // (crFrom.Copy, crTo.Copy: a blend's copy keeps its definition)
-    let side = |s: &Surface| -> Result<EaseSide<'_>> {
-        Ok(if blend(s) {
-            EaseSide::Blend(k, Box::new(s.copy(k)?))
-        } else {
-            EaseSide::Net(Box::new(part(s)?))
-        })
-    };
-    let (a, b) = ease_prologue(side(from)?, side(to)?, along, across)?;
-    ease_nets(a, b, along, across, ramps)
-}
+) -> Result<BSplineSurface> { panic!("not supported in this build (Molding)") }
 
 /// A surface `EaseSurface` orients: a B-spline, or a procedural blend whose
 /// reparametrization, reversal and points are its own.
@@ -471,46 +329,16 @@ enum EaseSide<'k> {
 }
 
 impl EaseSide<'_> {
-    fn natural_uv_domain(&self) -> Result<Extent2d> {
-        match self {
-            Self::Net(b) => Ok(b.natural_uv_domain()),
-            Self::Blend(k, s) => s.natural_uv_domain_with_nurb(k),
-        }
-    }
+    fn natural_uv_domain(&self) -> Result<Extent2d> { panic!("not supported in this build (Molding)") }
 
-    fn reparameterize(&mut self, domain: &Extent2d) -> Result<()> {
-        match self {
-            Self::Net(b) => b.reparameterize(domain),
-            Self::Blend(k, s) => s.reparameterize(k, domain),
-        }
-    }
+    fn reparameterize(&mut self, domain: &Extent2d) -> Result<()> { panic!("not supported in this build (Molding)") }
 
-    fn reverse(&mut self, dir: SurfParamType) -> Result<()> {
-        match self {
-            Self::Net(b) => b.reverse(dir),
-            Self::Blend(k, s) => s.reverse(k, dir),
-        }
-    }
+    fn reverse(&mut self, dir: SurfParamType) -> Result<()> { panic!("not supported in this build (Molding)") }
 
-    fn evaluate_point(&self, uv: Point2) -> Result<Point3> {
-        match self {
-            Self::Net(b) => b.evaluate_point(uv),
-            Self::Blend(k, s) => s.evaluate_point(k, uv),
-        }
-    }
+    fn evaluate_point(&self, uv: Point2) -> Result<Point3> { panic!("not supported in this build (Molding)") }
 
     /// The net the ease is made of.
-    fn into_net(self) -> Result<BSplineSurface> {
-        match self {
-            Self::Net(b) => Ok(*b),
-            Self::Blend(_, s) => match s.into_kind() {
-                SurfaceKind::ProceduralBlend(pb) => Ok(pb.net),
-                _ => Err(missing_defect(
-                    "a blend side is made only of a procedural blend, and its copy keeps its kind",
-                )),
-            },
-        }
-    }
+    fn into_net(self) -> Result<BSplineSurface> { panic!("not supported in this build (Molding)") }
 }
 
 /// `EaseSurface`'s first block: `to` on `from`'s domain, turned across when it runs the
@@ -520,45 +348,7 @@ fn ease_prologue(
     mut b: EaseSide<'_>,
     along: SurfParamType,
     across: SurfParamType,
-) -> Result<(BSplineSurface, BSplineSurface)> {
-    // the same domain: along, the rail parameter in both; across, crFrom's
-    let dom_a = a.natural_uv_domain()?;
-    let dom_b = b.natural_uv_domain()?;
-    let along_a = interval_in(&dom_a, along);
-    let along_b = interval_in(&dom_b, along);
-    let param_tol = 1.0e-9 * (1.0 + along_a.length());
-    if (along_a.min() - along_b.min()).abs() > param_tol
-        || (along_a.max() - along_b.max()).abs() > param_tol
-    {
-        return Err(ease_stop(EaseStop::RailIntervalsDiffer));
-    }
-    let across_a = interval_in(&dom_a, across);
-    let new_b = Extent2d::from_points(
-        uv_at(along, along_a.min(), across_a.min()),
-        uv_at(along, along_a.max(), across_a.max()),
-    );
-    b.reparameterize(&new_b)?;
-    // the same rail at the across direction's start in both: crTo's turned if it runs the
-    // other way
-    {
-        let t = along_a.evaluate(0.5);
-        let at0 = uv_at(along, t, across_a.min());
-        let at1 = uv_at(along, t, across_a.max());
-        let a0 = a.evaluate_point(at0)?;
-        let b0 = b.evaluate_point(at0)?;
-        let b1 = b.evaluate_point(at1)?;
-        if a0.distance(b1) < a0.distance(b0) {
-            b.reverse(across)?;
-            b.reparameterize(&new_b)?;
-            let now = b.evaluate_point(at0)?;
-            if now.distance(b1) > 1.0e-9 * (1.0 + b0.distance(b1)) {
-                return Err(ease_stop(EaseStop::TurnedSurfaceNotTurned));
-            }
-        }
-    }
-
-    Ok((a.into_net()?, b.into_net()?))
-}
+) -> Result<(BSplineSurface, BSplineSurface)> { panic!("not supported in this build (Molding)") }
 
 /// The rest of `EaseSurface`, on the two nets.
 fn ease_nets(
@@ -567,253 +357,7 @@ fn ease_nets(
     along: SurfParamType,
     across: SurfParamType,
     ramps: &[EaseRamp],
-) -> Result<BSplineSurface> {
-    // (the prologue's, from `a`, which it does not change)
-    let along_a = interval_in(&a.natural_uv_domain(), along);
-    let param_tol = 1.0e-9 * (1.0 + along_a.length());
-
-    // common degrees, the law's 5 added along
-    let along_deg = a.degree(along).max(b.degree(along));
-    let across_deg = a.degree(across).max(b.degree(across));
-    for s in [&mut a, &mut b] {
-        if s.degree(along) < along_deg {
-            s.degree_elevate(along, along_deg)?;
-        }
-        if s.degree(across) < across_deg {
-            s.degree_elevate(across, across_deg)?;
-        }
-    }
-
-    // common knots: each surface gets the other's; along, every knot and the ramps' ends
-    // raised to the degree (Bezier form)
-    for pass in 0..2 {
-        let other = if pass == 0 {
-            b.canonical()?
-        } else {
-            a.canonical()?
-        };
-        let s = if pass == 0 { &mut a } else { &mut b };
-        let inner = |n: usize| 1..n.saturating_sub(1);
-        for i in inner(other.u_knots.len()) {
-            let knot = at(&other.u_knots, i)?;
-            let mult = other
-                .u_multiplicities
-                .get(i)
-                .copied()
-                .ok_or_else(past_table)?;
-            raise_knot(s, SurfParamType::U, knot, mult, param_tol)?;
-        }
-        for i in inner(other.v_knots.len()) {
-            let knot = at(&other.v_knots, i)?;
-            let mult = other
-                .v_multiplicities
-                .get(i)
-                .copied()
-                .ok_or_else(past_table)?;
-            raise_knot(s, SurfParamType::V, knot, mult, param_tol)?;
-        }
-    }
-    for s in [&mut a, &mut b] {
-        for ramp in ramps {
-            for d in [ramp.from, ramp.to] {
-                // a ramp ends inside the surface or on its end (the setback, where the trace
-                // stopped)
-                if d < along_a.min() - param_tol || d > along_a.max() + param_tol {
-                    return Err(ease_stop(EaseStop::RampPastSurface));
-                }
-                if d > along_a.min() + param_tol && d < along_a.max() - param_tol {
-                    raise_knot(s, along, d, along_deg, param_tol)?;
-                }
-            }
-        }
-    }
-    for s in [&mut a, &mut b] {
-        let canonical = s.canonical()?;
-        let knots = if along == SurfParamType::U {
-            canonical.u_knots
-        } else {
-            canonical.v_knots
-        };
-        for i in 1..knots.len().saturating_sub(1) {
-            raise_knot(s, along, at(&knots, i)?, along_deg, param_tol)?;
-        }
-    }
-
-    // the two nets, which now have the same structure
-    let ca = a.canonical()?;
-    let cb = b.canonical()?;
-    if ca.u_degree != cb.u_degree
-        || ca.v_degree != cb.v_degree
-        || ca.control_points.len() != cb.control_points.len()
-        || ca.u_knots.len() != cb.u_knots.len()
-        || ca.v_knots.len() != cb.v_knots.len()
-    {
-        return Err(ease_stop(EaseStop::NetsNotOneStructure));
-    }
-    for (i, (&ka, &kb)) in ca.u_knots.iter().zip(&cb.u_knots).enumerate() {
-        if ca.u_multiplicities.get(i) != cb.u_multiplicities.get(i) || (ka - kb).abs() > param_tol {
-            return Err(ease_stop(EaseStop::NetsNotOneStructure));
-        }
-    }
-    for (i, (&ka, &kb)) in ca.v_knots.iter().zip(&cb.v_knots).enumerate() {
-        if ca.v_multiplicities.get(i) != cb.v_multiplicities.get(i) || (ka - kb).abs() > param_tol {
-            return Err(ease_stop(EaseStop::NetsNotOneStructure));
-        }
-    }
-    let rational = !ca.weights.is_empty() || !cb.weights.is_empty();
-    let (along_knots, along_mult, across_knots, across_mult) = if along == SurfParamType::U {
-        (
-            &ca.u_knots,
-            &ca.u_multiplicities,
-            &ca.v_knots,
-            &ca.v_multiplicities,
-        )
-    } else {
-        (
-            &ca.v_knots,
-            &ca.v_multiplicities,
-            &ca.u_knots,
-            &ca.u_multiplicities,
-        )
-    };
-    let spans = along_knots.len().checked_sub(1).ok_or_else(past_table)?;
-    let across_count = across_mult
-        .iter()
-        .sum::<usize>()
-        .checked_sub(across_deg + 1)
-        .ok_or_else(past_table)?;
-    let along_count = spans * along_deg + 1;
-    if along_count * across_count != ca.control_points.len() {
-        return Err(ease_stop(EaseStop::NetsNotOneStructure));
-    }
-    for i in 1..spans {
-        if along_mult.get(i).copied() != Some(along_deg) {
-            return Err(ease_stop(EaseStop::NetsNotOneStructure));
-        }
-    }
-    // the homogeneous control point [along i][across j] of a net (U-major lists)
-    let homog = |pts: &[Point3], w: &[f64], i: usize, j: usize| -> Result<[f64; 4]> {
-        let k = if along == SurfParamType::U {
-            i * across_count + j
-        } else {
-            j * along_count + i
-        };
-        let w = if w.is_empty() { 1.0 } else { at(w, k)? };
-        let p = pts.get(k).copied().ok_or_else(past_table)?;
-        Ok([p.x * w, p.y * w, p.z * w, w])
-    };
-
-    // each span's product with the law
-    let p = along_deg;
-    let new_deg = p + 5;
-    let new_along_count = spans * new_deg + 1;
-    let mut net = vec![0.0; new_along_count * across_count * 4];
-    for k in 0..spans {
-        let w = ease_law_on_span(ramps, at(along_knots, k)?, at(along_knots, k + 1)?)?;
-        for j in 0..across_count {
-            for m in 0..=new_deg {
-                let mut h = [0.0; 4];
-                let i_min = m.saturating_sub(5);
-                let i_max = p.min(m);
-                for i in i_min..=i_max {
-                    let l = m - i;
-                    let beta = binomial(p, i)? * binomial(5, l)? / binomial(new_deg, m)?;
-                    let ha = homog(&ca.control_points, &ca.weights, k * p + i, j)?;
-                    let hb = homog(&cb.control_points, &cb.weights, k * p + i, j)?;
-                    let wl = at(&w, l)?;
-                    for c in 0..4 {
-                        let (ha_c, hb_c) = (
-                            ha.get(c).copied().ok_or_else(past_table)?,
-                            hb.get(c).copied().ok_or_else(past_table)?,
-                        );
-                        let hc = h.get_mut(c).ok_or_else(past_table)?;
-                        *hc += beta * ((1.0 - wl) * ha_c + wl * hb_c);
-                    }
-                }
-                let row = k * new_deg + m;
-                for (c, &hc) in h.iter().enumerate() {
-                    put(&mut net, (row * across_count + j) * 4 + c, hc)?;
-                }
-            }
-        }
-    }
-
-    // the eased surface, back in Euclidean form
-    let mut new_pts = vec![Point3::new(0.0, 0.0, 0.0); new_along_count * across_count];
-    let mut new_weights = if rational {
-        vec![1.0; new_along_count * across_count]
-    } else {
-        Vec::new()
-    };
-    for i in 0..new_along_count {
-        for j in 0..across_count {
-            let base = (i * across_count + j) * 4;
-            let h = [
-                at(&net, base)?,
-                at(&net, base + 1)?,
-                at(&net, base + 2)?,
-                at(&net, base + 3)?,
-            ];
-            if !(h[3] > EFF_ZERO) {
-                return Err(ease_stop(EaseStop::EasedWeightNotPositive));
-            }
-            let k = if along == SurfParamType::U {
-                i * across_count + j
-            } else {
-                j * new_along_count + i
-            };
-            *new_pts.get_mut(k).ok_or_else(past_table)? =
-                Point3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]);
-            if rational {
-                put(&mut new_weights, k, h[3])?;
-            }
-        }
-    }
-    let new_along_mult: Vec<usize> = (0..=spans)
-        .map(|i| {
-            if i == 0 || i == spans {
-                new_deg + 1
-            } else {
-                new_deg
-            }
-        })
-        .collect();
-    let weights = if rational {
-        Some(new_weights.as_slice())
-    } else {
-        None
-    };
-    let data = if along == SurfParamType::U {
-        CanonicalSurfaceData {
-            u_degree: new_deg,
-            v_degree: across_deg,
-            control_points: &new_pts,
-            form: BSplineSurfaceForm::Unspecified,
-            u_multiplicities: &new_along_mult,
-            v_multiplicities: across_mult,
-            u_knots: along_knots,
-            v_knots: across_knots,
-            knot_type: KnotType::Unspecified,
-            weights,
-            uv_domain: None,
-        }
-    } else {
-        CanonicalSurfaceData {
-            u_degree: across_deg,
-            v_degree: new_deg,
-            control_points: &new_pts,
-            form: BSplineSurfaceForm::Unspecified,
-            u_multiplicities: across_mult,
-            v_multiplicities: &new_along_mult,
-            u_knots: across_knots,
-            v_knots: along_knots,
-            knot_type: KnotType::Unspecified,
-            weights,
-            uv_domain: None,
-        }
-    };
-    BSplineSurface::create_canonical(&data)
-}
+) -> Result<BSplineSurface> { panic!("not supported in this build (Molding)") }
 
 // ---- the setback distances ------------------------------------------------------------
 
@@ -884,21 +428,11 @@ impl From<SolidError> for Refusal {
 
 impl Refusal {
     /// `SM_SB_FAIL(.., SM_ERR_INVALID_INPUT, reason)`.
-    fn invalid(reason: &'static str) -> Self {
-        Self {
-            error: SolidError::invalid_input(OP, reason),
-            reason: Some(reason),
-        }
-    }
+    fn invalid(reason: &'static str) -> Self { panic!("not supported in this build (Molding)") }
 
     /// `SM_SB_FAIL(.., SM_ERR, reason)` where the corner's construction has no result for
     /// its geometry (`step`, [`BlendFailure::CornerUnbuildable`]); the reason is kept.
-    fn unbuildable(step: CornerStep, reason: &'static str) -> Self {
-        Self {
-            error: SolidError::blend(OP, BlendFailure::CornerUnbuildable(step)),
-            reason: Some(reason),
-        }
-    }
+    fn unbuildable(step: CornerStep, reason: &'static str) -> Self { panic!("not supported in this build (Molding)") }
 }
 
 /// `SmBlendSetback::Kind`: what a face at the corner is.
@@ -944,17 +478,7 @@ pub struct Face {
 impl Default for Face {
     /// The fork's member initialisers: a plane, the axis `(0, 0, 1)`, radius and slope 0,
     /// side `+1`.
-    fn default() -> Self {
-        Self {
-            point: Point3::ZERO,
-            normal: Vec3::ZERO,
-            kind: FaceKind::Plane,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            radius: 0.0,
-            slope: 0.0,
-            side: 1.0,
-        }
-    }
+    fn default() -> Self { panic!("not supported in this build (Molding)") }
 }
 
 impl Face {
@@ -972,34 +496,7 @@ impl Face {
     /// material; a cone's in the plane through its axis) and its unit normal out of the
     /// material there (zero on a quadric's centre or axis).
     #[must_use]
-    pub fn distance(&self, x: Point3) -> (f64, Vec3) {
-        let u = x - self.point;
-        match self.kind {
-            FaceKind::Plane => (u.dot(self.normal), self.normal),
-            FaceKind::Sphere => {
-                let len = u.length();
-                let n = if len > 0.0 {
-                    u * (self.side / len)
-                } else {
-                    Vec3::ZERO
-                };
-                (self.side * (len - self.radius), n)
-            }
-            FaceKind::Cylinder | FaceKind::Cone => {
-                let h = u.dot(self.axis);
-                let r = u - self.axis * h;
-                let rho = r.length();
-                let cos = 1.0 / sqrt(1.0 + self.slope * self.slope);
-                let sin = self.slope * cos;
-                let n = if rho > 0.0 {
-                    (r * (cos / rho) - self.axis * sin) * self.side
-                } else {
-                    Vec3::ZERO
-                };
-                (self.side * (rho - (self.radius + self.slope * h)) * cos, n)
-            }
-        }
-    }
+    pub fn distance(&self, x: Point3) -> (f64, Vec3) { panic!("not supported in this build (Molding)") }
 
     /// Whether the face is a natural quadric, not a plane.
     #[must_use]
@@ -1039,63 +536,7 @@ pub struct Setbacks {
 /// [`Refusal`] with `SM_ERR_INVALID_INPUT` and its reason: an edge whose faces are not two of
 /// the faces given or whose radius is not positive and finite, a face not shared by exactly
 /// two of the edges, two edges along one line on a face.
-pub fn distances(faces: &[Face], edges: &[Edge]) -> core::result::Result<Setbacks, Refusal> {
-    let lf = faces.len();
-    let le = edges.len();
-    // each edge's rail distance from it, the same on both its faces (a round between planes)
-    let mut rail = vec![0.0; le];
-    for (i, e) in edges.iter().enumerate() {
-        let [f0, f1] = e.faces;
-        if !(e.radius > 0.0) || !e.radius.is_finite() || f0 >= lf || f1 >= lf || f0 == f1 {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: an edge needs a positive radius and two of the faces given",
-            ));
-        }
-        let cos = smax(
-            -1.0,
-            smin(
-                1.0,
-                el_ref(faces, f0)?.normal.dot(el_ref(faces, f1)?.normal),
-            ),
-        );
-        *el_mut(&mut rail, i)? = e.radius * det::tan(0.5 * det::acos(cos));
-    }
-    let mut least = vec![0.0; le];
-    for f in 0..lf {
-        let beside: Vec<usize> = edges
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.faces[0] == f || e.faces[1] == f)
-            .map(|(i, _)| i)
-            .collect();
-        let (Some(&i), Some(&j), 2) = (beside.first(), beside.get(1), beside.len()) else {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: a face at the corner must lie between exactly two of its rounded edges",
-            ));
-        };
-        let cos = smax(
-            -1.0,
-            smin(1.0, el_ref(edges, i)?.away.dot(el_ref(edges, j)?.away)),
-        );
-        let sin = sqrt(smax(0.0, 1.0 - cos * cos));
-        if !(sin > 1.0e-9) {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: two edges on a face run along one line",
-            ));
-        }
-        let (rail_i, rail_j) = (el(&rail, i)?, el(&rail, j)?);
-        let least_i = el_mut(&mut least, i)?;
-        *least_i = smax(*least_i, (rail_j + rail_i * cos) / sin);
-        let least_j = el_mut(&mut least, j)?;
-        *least_j = smax(*least_j, (rail_i + rail_j * cos) / sin);
-    }
-    let mut setbacks = Vec::with_capacity(le);
-    for (e, &l) in edges.iter().zip(&least) {
-        let r = e.radius;
-        setbacks.push(smax(1.5 * r, l + 0.25 * r));
-    }
-    Ok(Setbacks { setbacks, least })
-}
+pub fn distances(faces: &[Face], edges: &[Edge]) -> core::result::Result<Setbacks, Refusal> { panic!("not supported in this build (Molding)") }
 
 // ---- the hole's fill ------------------------------------------------------------------
 
@@ -1123,37 +564,10 @@ fn euclid(h: &Hom) -> Point3 {
 type Bern = Vec<f64>;
 
 /// `sm_SbMul`: the product of two Bernstein polynomials.
-fn bern_mul(a: &[f64], b: &[f64]) -> Result<Bern> {
-    let p = a.len().checked_sub(1).ok_or_else(past_table)?;
-    let q = b.len().checked_sub(1).ok_or_else(past_table)?;
-    let mut c = vec![0.0; p + q + 1];
-    for (i, &ai) in a.iter().enumerate() {
-        for (j, &bj) in b.iter().enumerate() {
-            let f = binomial(p, i)? * binomial(q, j)? / binomial(p + q, i + j)?;
-            *el_mut(&mut c, i + j)? += f * ai * bj;
-        }
-    }
-    Ok(c)
-}
+fn bern_mul(a: &[f64], b: &[f64]) -> Result<Bern> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbElevate`: raised to degree `deg` (at least its own).
-fn bern_elevate(a: &[f64], deg: usize) -> Result<Bern> {
-    let mut a = a.to_vec();
-    loop {
-        let p = a.len().checked_sub(1).ok_or_else(past_table)?;
-        if p >= deg {
-            return Ok(a);
-        }
-        let mut b = vec![0.0; p + 2];
-        *el_mut(&mut b, 0)? = el(&a, 0)?;
-        *el_mut(&mut b, p + 1)? = el(&a, p)?;
-        for i in 1..=p {
-            *el_mut(&mut b, i)? = (i as f64 / (p + 1) as f64) * el(&a, i - 1)?
-                + (1.0 - i as f64 / (p + 1) as f64) * el(&a, i)?;
-        }
-        a = b;
-    }
-}
+fn bern_elevate(a: &[f64], deg: usize) -> Result<Bern> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbT`: tensor-product Bernstein coefficients, degree `(p, q)`, `c[i (q + 1) + j]`.
 #[derive(Debug, Clone, Default)]
@@ -1164,95 +578,14 @@ struct Tensor {
 }
 
 /// `sm_SbTMul`: the product of two tensor-product Bernstein polynomials.
-fn tensor_mul(a: &Tensor, b: &Tensor) -> Result<Tensor> {
-    let (cp, cq) = (a.p + b.p, a.q + b.q);
-    let mut c = vec![0.0; (cp + 1) * (cq + 1)];
-    for i in 0..=a.p {
-        for j in 0..=a.q {
-            for k in 0..=b.p {
-                for l in 0..=b.q {
-                    let f = binomial(a.p, i)? * binomial(b.p, k)? / binomial(cp, i + k)?
-                        * binomial(a.q, j)?
-                        * binomial(b.q, l)?
-                        / binomial(cq, j + l)?;
-                    let x = f * el(&a.c, i * (a.q + 1) + j)? * el(&b.c, k * (b.q + 1) + l)?;
-                    *el_mut(&mut c, (i + k) * (cq + 1) + (j + l))? += x;
-                }
-            }
-        }
-    }
-    Ok(Tensor { p: cp, q: cq, c })
-}
+fn tensor_mul(a: &Tensor, b: &Tensor) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTElevate`: raised to degree `(lp, lq)`.
-fn tensor_elevate(a: &Tensor, lp: usize, lq: usize) -> Result<Tensor> {
-    let mut sa = vec![0.0; (lp + 1) * (a.q + 1)];
-    for j in 0..=a.q {
-        let mut col = vec![0.0; a.p + 1];
-        for (i, ci) in col.iter_mut().enumerate() {
-            *ci = el(&a.c, i * (a.q + 1) + j)?;
-        }
-        let col = bern_elevate(&col, lp)?;
-        for i in 0..=lp {
-            *el_mut(&mut sa, i * (a.q + 1) + j)? = el(&col, i)?;
-        }
-    }
-    let mut c = vec![0.0; (lp + 1) * (lq + 1)];
-    for i in 0..=lp {
-        let row = sa
-            .get(i * (a.q + 1)..(i + 1) * (a.q + 1))
-            .ok_or_else(past_table)?;
-        let row = bern_elevate(row, lq)?;
-        for j in 0..=lq {
-            *el_mut(&mut c, i * (lq + 1) + j)? = el(&row, j)?;
-        }
-    }
-    Ok(Tensor { p: lp, q: lq, c })
-}
+fn tensor_elevate(a: &Tensor, lp: usize, lq: usize) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbBasis`: the Bernstein basis of degree `p` at `t`, and its first and second
 /// derivatives.
-fn basis(p: usize, t: f64) -> Result<(Vec<f64>, Vec<f64>, Vec<f64>)> {
-    // the basis of every degree up to p, by the recurrence
-    let mut all: Vec<Vec<f64>> = Vec::with_capacity(p + 1);
-    all.push(vec![1.0]);
-    for d in 1..=p {
-        let prev = el_ref(&all, d - 1)?;
-        let mut row = vec![0.0; d + 1];
-        for (i, ri) in row.iter_mut().enumerate() {
-            let left = if i > 0 { el(prev, i - 1)? } else { 0.0 };
-            let here = if i < d { el(prev, i)? } else { 0.0 };
-            *ri = t * left + (1.0 - t) * here;
-        }
-        all.push(row);
-    }
-    let b0 = el_ref(&all, p)?.clone();
-    let mut b1 = vec![0.0; p + 1];
-    let mut b2 = vec![0.0; p + 1];
-    let dp = p as f64;
-    if p >= 1 {
-        let prev = el_ref(&all, p - 1)?;
-        for (i, b) in b1.iter_mut().enumerate() {
-            let left = if i > 0 { el(prev, i - 1)? } else { 0.0 };
-            let here = if i < p { el(prev, i)? } else { 0.0 };
-            *b = dp * (left - here);
-        }
-    }
-    if p >= 2 {
-        let prev = el_ref(&all, p - 2)?;
-        for (i, b) in b2.iter_mut().enumerate() {
-            let d2 = if i >= 2 { el(prev, i - 2)? } else { 0.0 };
-            let d1 = if i >= 1 && i - 1 <= p - 2 {
-                el(prev, i - 1)?
-            } else {
-                0.0
-            };
-            let d0 = if i <= p - 2 { el(prev, i)? } else { 0.0 };
-            *b = dp * (dp - 1.0) * (d2 - 2.0 * d1 + d0);
-        }
-    }
-    Ok((b0, b1, b2))
-}
+fn basis(p: usize, t: f64) -> Result<(Vec<f64>, Vec<f64>, Vec<f64>)> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbNet`: a homogeneous tensor-product Bezier net, `(p + 1) x (q + 1)` points,
 /// `pts[i (q + 1) + j]`, i along u.
@@ -1269,71 +602,13 @@ fn xyz(h: &Hom) -> Vec3 {
 }
 
 /// `sm_SbSecond`: the second derivatives `R_uu`, `R_uv`, `R_vv` (Euclidean) at `(u, v)`.
-fn second(net: &Net, u: f64, v: f64) -> Result<[Vec3; 3]> {
-    let (u0, u1, u2) = basis(net.p, u)?;
-    let (v0, v1, v2) = basis(net.q, v)?;
-    // homogeneous derivatives: 0 value, 1 u, 2 v, 3 uu, 4 uv, 5 vv
-    let mut h = [HOM_ZERO; 6];
-    for i in 0..=net.p {
-        for j in 0..=net.q {
-            let a = el_ref(&net.pts, i * (net.q + 1) + j)?;
-            let (ui0, ui1, ui2) = (el(&u0, i)?, el(&u1, i)?, el(&u2, i)?);
-            let (vj0, vj1, vj2) = (el(&v0, j)?, el(&v1, j)?, el(&v2, j)?);
-            let b = [
-                ui0 * vj0,
-                ui1 * vj0,
-                ui0 * vj1,
-                ui2 * vj0,
-                ui1 * vj1,
-                ui0 * vj2,
-            ];
-            for (hk, bk) in h.iter_mut().zip(b) {
-                for (hkc, ac) in hk.iter_mut().zip(a) {
-                    *hkc += bk * ac;
-                }
-            }
-        }
-    }
-    let [h0, h1, h2, h3, h4, h5] = h;
-    let w = h0[3];
-    let r = xyz(&h0) / w;
-    let ru = (xyz(&h1) - r * h1[3]) / w;
-    let rv = (xyz(&h2) - r * h2[3]) / w;
-    Ok([
-        (xyz(&h3) - ru * 2.0 * h1[3] - r * h3[3]) / w,
-        (xyz(&h4) - ru * h2[3] - rv * h1[3] - r * h4[3]) / w,
-        (xyz(&h5) - rv * 2.0 * h2[3] - r * h5[3]) / w,
-    ])
-}
+fn second(net: &Net, u: f64, v: f64) -> Result<[Vec3; 3]> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbFirst`: the point and its first derivatives (Euclidean) at `(u, v)`.
 /// [`CornerInput::FillNotFromSetbackSplit`] for a net with fewer points than its degrees
 /// give: only a caller's fill patch ([`containment_kept`]) can be one, the kernel's nets
 /// being built at their size.
-fn first(net: &Net, u: f64, v: f64) -> Result<(Vec3, Vec3, Vec3)> {
-    let (u0, u1, _) = basis(net.p, u)?;
-    let (v0, v1, _) = basis(net.q, v)?;
-    let mut h = [HOM_ZERO; 3];
-    for i in 0..=net.p {
-        for j in 0..=net.q {
-            let a = net
-                .pts
-                .get(i * (net.q + 1) + j)
-                .ok_or_else(fill_not_from_split)?;
-            let (ui0, ui1, vj0, vj1) = (el(&u0, i)?, el(&u1, i)?, el(&v0, j)?, el(&v1, j)?);
-            let [ha, hb, hc] = &mut h;
-            for (c, &ac) in a.iter().enumerate() {
-                *el_mut(ha, c)? += ui0 * vj0 * ac;
-                *el_mut(hb, c)? += ui1 * vj0 * ac;
-                *el_mut(hc, c)? += ui0 * vj1 * ac;
-            }
-        }
-    }
-    let [h0, h1, h2] = h;
-    let w = h0[3];
-    let p = xyz(&h0) / w;
-    Ok((p, (xyz(&h1) - p * h1[3]) / w, (xyz(&h2) - p * h2[3]) / w))
-}
+fn first(net: &Net, u: f64, v: f64) -> Result<(Vec3, Vec3, Vec3)> { panic!("not supported in this build (Molding)") }
 
 /// A round's homogeneous jets at its end section (`sm_SbRoundJets`'s out-params).
 struct RoundJets {
@@ -1353,272 +628,7 @@ fn round_jets(
     kernel: &Kernel,
     round: &Round<'_>,
     k: usize,
-) -> core::result::Result<RoundJets, Refusal> {
-    let along = round.along;
-    if along != SurfParamType::U && along != SurfParamType::V {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a round's rails run along u or v",
-        ));
-    }
-    let across = if along == SurfParamType::U {
-        SurfParamType::V
-    } else {
-        SurfParamType::U
-    };
-    // Copy, then SM_CAST_PTR(SmBSplineSurface, pCopy) (NER): an analytic round's NURB, a
-    // procedural blend's net
-    let mut s = crate::topology::brep::p3::with_nurb(kernel, round.surface)?
-        .ok_or_else(|| {
-            Refusal::from(
-                Failure::new(
-                    OP,
-                    BlendFailure::CornerUnbuildable(CornerStep::RoundSurfaceNotBSpline),
-                )
-                .with_status(SM_ERR_NULL_POINTER)
-                .into_error(),
-            )
-        })?
-        .into_owned();
-    let p = s.degree(along);
-    let dom = s.natural_uv_domain();
-    let along_ivl = interval_in(&dom, along);
-    let end = round.end;
-    let param_tol = 1.0e-12 * (1.0 + along_ivl.length() + end.abs());
-    // the round lies below its end when the corner lies above it
-    let inside = if round.corner_above {
-        end > along_ivl.min() + param_tol && end <= along_ivl.max() + param_tol
-    } else {
-        end >= along_ivl.min() - param_tol && end < along_ivl.max() - param_tol
-    };
-    if !inside {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a round's end section lies outside its rails' interval",
-        ));
-    }
-    raise_knot(&mut s, along, end, p, param_tol)?;
-
-    let find_end = |knots: &[f64]| knots.iter().position(|&x| !((x - end).abs() > param_tol));
-    {
-        let canonical = s.canonical()?;
-        let knots = if along == SurfParamType::U {
-            &canonical.u_knots
-        } else {
-            &canonical.v_knots
-        };
-        let ia = find_end(knots).ok_or_else(|| defect(WHY_END_KNOT))?;
-        // the span on the round's side, raised to Bezier form at its other end
-        let ib = if round.corner_above {
-            ia.checked_sub(1).ok_or_else(|| defect(WHY_END_KNOT))?
-        } else {
-            ia + 1
-        };
-        let other = el(knots, ib)?;
-        raise_knot(&mut s, along, other, p, param_tol)?;
-    }
-    let canonical = s.canonical()?;
-    let (knots, mults, across_knots) = if along == SurfParamType::U {
-        (
-            &canonical.u_knots,
-            &canonical.u_multiplicities,
-            &canonical.v_knots,
-        )
-    } else {
-        (
-            &canonical.v_knots,
-            &canonical.v_multiplicities,
-            &canonical.u_knots,
-        )
-    };
-    if across_knots.len() != 2 {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a round must be one Bezier span across its rails",
-        ));
-    }
-    let ia = find_end(knots).ok_or_else(|| defect(WHY_END_KNOT))?;
-    let row_of = |knot: usize| -> Result<usize> {
-        if knot == 0 {
-            return Ok(0);
-        }
-        let s: usize = mults.get(..knot).ok_or_else(past_table)?.iter().sum();
-        s.checked_sub(1).ok_or_else(past_table)
-    };
-    let lq = s.degree(across);
-    let pts = &canonical.control_points;
-    let weights = &canonical.weights;
-    let along_count = pts.len() / (lq + 1);
-    let at_net = |i: usize, j: usize| -> Result<Hom> {
-        let idx = if along == SurfParamType::U {
-            i * (lq + 1) + j
-        } else {
-            j * along_count + i
-        };
-        let w = if weights.is_empty() {
-            1.0
-        } else {
-            el(weights, idx)?
-        };
-        let pt = el(pts, idx)?;
-        Ok([pt.x * w, pt.y * w, pt.z * w, w])
-    };
-    let row = row_of(ia)?;
-    let delta = if round.corner_above {
-        el(knots, ia)?
-            - el(
-                knots,
-                ia.checked_sub(1).ok_or_else(|| defect(WHY_END_KNOT))?,
-            )?
-    } else {
-        el(knots, ia + 1)? - el(knots, ia)?
-    };
-    let not_bezier = || {
-        SolidError::blend(
-            OP,
-            BlendFailure::CornerUnbuildable(CornerStep::RoundEndSpanNotBezier),
-        )
-    };
-    if !(delta > 0.0) {
-        return Err(not_bezier().into());
-    }
-    // the span's rows in increasing rail parameter, Q[0 ..= p]
-    let first_row = if round.corner_above {
-        row.checked_sub(p).ok_or_else(past_table)?
-    } else {
-        row
-    };
-    let mut rows = vec![vec![HOM_ZERO; lq + 1]; p + 1];
-    for (i, qi) in rows.iter_mut().enumerate() {
-        for (j, qij) in qi.iter_mut().enumerate() {
-            if first_row + i >= along_count {
-                return Err(not_bezier().into());
-            }
-            *qij = at_net(first_row + i, j)?;
-        }
-    }
-    let mut h = vec![vec![HOM_ZERO; lq + 1]; k + 1];
-    for j in 0..=lq {
-        // derivatives at the span's end the round meets its end section at: forward
-        // differences from that end, signed by the parameter
-        let at_top = round.corner_above;
-        for d in 0..=k {
-            if d > p {
-                continue;
-            }
-            let mut hd = HOM_ZERO;
-            let mut fall = 1.0;
-            for l in 0..d {
-                fall *= (p - l) as f64 / delta;
-            }
-            for l in 0..=d {
-                let sign = if (d - l) % 2 == 0 { 1.0 } else { -1.0 };
-                let c = fall * binomial(d, l)? * sign;
-                // at the top: sum_l (-1)^(d-l) C(d,l) Q[p - d + l]; at the bottom:
-                // sum_l (-1)^(d-l) C(d,l) Q[l]
-                let qi = if at_top { p - d + l } else { l };
-                hd = axpy(&hd, c, el_ref(el_ref(&rows, qi)?, j)?);
-            }
-            *el_mut(el_mut(&mut h, d)?, j)? = hd;
-        }
-    }
-
-    // the weights' share: G = H / W, W the rails' mean weight (the fork's d1de555), once the
-    // section is in its standard form across (tangency-labs/solidcore#2697)
-    if k > 2 {
-        // the jets are taken to second order
-        return Err(defect(WHY_ORDER).into());
-    }
-    standard_form_across(&mut h, lq, k)?;
-    let mut sw = [0.0; 3];
-    for (d, swd) in sw.iter_mut().enumerate().take(k + 1) {
-        let hd = el_ref(&h, d)?;
-        *swd = 0.5 * (el_ref(hd, 0)?[3] + el_ref(hd, lq)?[3]);
-    }
-    if !(sw[0] > 0.0) {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a round's weights must be positive",
-        ));
-    }
-    let rho0 = 1.0 / sw[0];
-    let rho1 = -sw[1] / (sw[0] * sw[0]);
-    let rho2 = (2.0 * sw[1] * sw[1] - sw[0] * sw[2]) / (sw[0] * sw[0] * sw[0]);
-    let mut g = h.clone();
-    for j in 0..=lq {
-        let h0j = el(el_ref(&h, 0)?, j)?;
-        let mut g0 = HOM_ZERO;
-        let mut g1 = HOM_ZERO;
-        let mut g2 = HOM_ZERO;
-        g0 = axpy(&g0, rho0, &h0j);
-        if k >= 1 {
-            g1 = axpy(&g1, rho1, &h0j);
-            g1 = axpy(&g1, rho0, el_ref(el_ref(&h, 1)?, j)?);
-        }
-        if k >= 2 {
-            g2 = axpy(&g2, rho2, &h0j);
-            g2 = axpy(&g2, 2.0 * rho1, el_ref(el_ref(&h, 1)?, j)?);
-            g2 = axpy(&g2, rho0, el_ref(el_ref(&h, 2)?, j)?);
-        }
-        *el_mut(el_mut(&mut g, 0)?, j)? = g0;
-        if k >= 1 {
-            *el_mut(el_mut(&mut g, 1)?, j)? = g1;
-        }
-        if k >= 2 {
-            *el_mut(el_mut(&mut g, 2)?, j)? = g2;
-        }
-    }
-    // the rails' points and their first two derivatives by t, from the homogeneous ones
-    let mut speed = 0.0;
-    let mut accel = 0.0;
-    for e in 0..2 {
-        let c = if e == 0 { 0 } else { lq };
-        let a0 = el(el_ref(&g, 0)?, c)?;
-        let w0 = a0[3];
-        let w1 = if k >= 1 {
-            el(el_ref(&g, 1)?, c)?[3]
-        } else {
-            0.0
-        };
-        let w2 = if k >= 2 {
-            el(el_ref(&g, 2)?, c)?[3]
-        } else {
-            0.0
-        };
-        let p0 = Vec3::new(a0[0] / w0, a0[1] / w0, a0[2] / w0);
-        let mut p1 = Vec3::ZERO;
-        let mut p2 = Vec3::ZERO;
-        if k >= 1 {
-            let a1 = el(el_ref(&g, 1)?, c)?;
-            p1 = (Vec3::new(a1[0], a1[1], a1[2]) - p0 * w1) / w0;
-        }
-        if k >= 2 {
-            let a2 = el(el_ref(&g, 2)?, c)?;
-            p2 = (Vec3::new(a2[0], a2[1], a2[2]) - p1 * (2.0 * w1) - p0 * w2) / w0;
-        }
-        let len = p1.length();
-        if !(len > 0.0) {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: a round's rails do not move along it at its end",
-            ));
-        }
-        speed += 0.5 * len;
-        accel += 0.5 * p1.dot(p2) / len;
-    }
-    // the parameter along: s, ds/dt = speed; dt/ds = 1 / speed, d2t/ds2 = -accel / speed^3
-    let ts = 1.0 / speed;
-    let tss = -accel / (speed * speed * speed);
-    for j in 0..=lq {
-        let g0 = el(el_ref(&g, 0)?, j)?;
-        *el_mut(el_mut(&mut h, 0)?, j)? = g0;
-        if k >= 1 {
-            let g1 = el(el_ref(&g, 1)?, j)?;
-            *el_mut(el_mut(&mut h, 1)?, j)? = axpy(&HOM_ZERO, ts, &g1);
-        }
-        if k >= 2 {
-            let g1 = el(el_ref(&g, 1)?, j)?;
-            let g2 = el(el_ref(&g, 2)?, j)?;
-            *el_mut(el_mut(&mut h, 2)?, j)? = axpy(&axpy(&HOM_ZERO, ts * ts, &g2), tss, &g1);
-        }
-    }
-    Ok(RoundJets { h, q: lq })
-}
+) -> core::result::Result<RoundJets, Refusal> { panic!("not supported in this build (Molding)") }
 
 /// Whether the built round runs across its end opposite to the model.
 /// Returns no orientation if the boundary jets do not agree to working roundoff.
@@ -1627,48 +637,7 @@ pub fn model_end_reversal(
     model: &Round<'_>,
     actual: &Round<'_>,
     origin: Point3,
-) -> core::result::Result<Option<bool>, Refusal> {
-    let model_jets = round_jets(kernel, model, 1)?;
-    let actual_jets = round_jets(kernel, actual, 1)?;
-    if model_jets.q != actual_jets.q {
-        return Ok(None);
-    }
-    let at_origin = |h: &Hom| {
-        [
-            h[0] - origin.x * h[3],
-            h[1] - origin.y * h[3],
-            h[2] - origin.z * h[3],
-            h[3],
-        ]
-    };
-    let same = |a: &Hom, b: &Hom, direction: f64| {
-        at_origin(a).into_iter().zip(at_origin(b)).all(|(x, y)| {
-            x.is_finite()
-                && y.is_finite()
-                && (x - direction * y).abs() <= EFF_ZERO * (1.0 + x.abs().max(y.abs()))
-        })
-    };
-    let direction = if model.corner_above == actual.corner_above {
-        1.0
-    } else {
-        -1.0
-    };
-    Ok([false, true].into_iter().find(|&reverse| {
-        model_jets
-            .h
-            .iter()
-            .zip(&actual_jets.h)
-            .enumerate()
-            .all(|(order, (m, a))| {
-                m.iter().enumerate().all(|(i, point)| {
-                    let j = if reverse { model_jets.q - i } else { i };
-                    a.get(j).is_some_and(|other| {
-                        same(point, other, if order == 0 { 1.0 } else { direction })
-                    })
-                })
-            })
-    }))
-}
+) -> core::result::Result<Option<bool>, Refusal> { panic!("not supported in this build (Molding)") }
 
 /// A round's raw jets at its end (`h[d][j]`: column j's d-th homogeneous derivative along,
 /// `d = 0 ..= k`, `k <= 2`) put in the section's standard form across at every rail parameter,
@@ -1686,79 +655,11 @@ fn standard_form_across(
     h: &mut [Vec<Hom>],
     q: usize,
     k: usize,
-) -> core::result::Result<(), Refusal> {
-    if q == 0 {
-        // the caller's round: a B-spline surface made from data keeps the degree it is given
-        return Err(SolidError::blend(
-            OP,
-            BlendFailure::CornerInputInvalid {
-                input: CornerInput::RoundOfDegreeZeroAcross,
-                entity: None,
-            },
-        )
-        .into());
-    }
-    if k > 2 || h.len() <= k {
-        // its jets are taken to k, one row per order
-        return Err(defect(WHY_ORDER).into());
-    }
-    // the end weights W_0, W_q and their derivatives along (0 past the jets' order)
-    let mut w0 = [0.0; 3];
-    let mut wq = [0.0; 3];
-    for d in 0..=k {
-        let row = el_ref(h, d)?;
-        *el_mut(&mut w0, d)? = el_ref(row, 0)?[3];
-        *el_mut(&mut wq, d)? = el_ref(row, q)?[3];
-    }
-    if !(w0[0] > 0.0) || !(wq[0] > 0.0) {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a round's weights must be positive",
-        ));
-    }
-    // ln c = (ln W_0 - ln W_q) / q, and its first two derivatives along
-    let qf = q as f64;
-    let l1 = (w0[1] / w0[0] - wq[1] / wq[0]) / qf;
-    let l2 = ((w0[2] * w0[0] - w0[1] * w0[1]) / (w0[0] * w0[0])
-        - (wq[2] * wq[0] - wq[1] * wq[1]) / (wq[0] * wq[0]))
-        / qf;
-    let c = det::powf(w0[0] / wq[0], 1.0 / qf);
-    let (c1, c2) = (c * l1, c * (l2 + l1 * l1));
-    // c^j, c^(j - 1), c^(j - 2) (the last two only where j reaches them: their factors are 0
-    // below)
-    let (mut cj, mut cj1, mut cj2) = (1.0, 0.0, 0.0);
-    for j in 0..=q {
-        let jf = j as f64;
-        // (c^j)' and (c^j)''
-        let d1 = jf * cj1 * c1;
-        let d2 = jf * (jf - 1.0) * cj2 * c1 * c1 + jf * cj1 * c2;
-        let h0 = el(el_ref(h, 0)?, j)?;
-        *el_mut(el_mut(h, 0)?, j)? = axpy(&HOM_ZERO, cj, &h0);
-        if k >= 1 {
-            let h1 = el(el_ref(h, 1)?, j)?;
-            *el_mut(el_mut(h, 1)?, j)? = axpy(&axpy(&HOM_ZERO, cj, &h1), d1, &h0);
-            if k >= 2 {
-                let h2 = el(el_ref(h, 2)?, j)?;
-                let s2 = axpy(&axpy(&HOM_ZERO, cj, &h2), 2.0 * d1, &h1);
-                *el_mut(el_mut(h, 2)?, j)? = axpy(&s2, d2, &h0);
-            }
-        }
-        cj2 = cj1;
-        cj1 = cj;
-        cj *= c;
-    }
-    Ok(())
-}
+) -> core::result::Result<(), Refusal> { panic!("not supported in this build (Molding)") }
 
 /// A row's homogeneous point at the middle of its parameter across: its Bernstein mean,
 /// `sum_j C(q, j) / 2^q H_j`.
-fn row_middle(row: &[Hom]) -> Result<Hom> {
-    let q = row.len().checked_sub(1).ok_or_else(past_table)?;
-    let mut m = HOM_ZERO;
-    for (j, h) in row.iter().enumerate() {
-        m = axpy(&m, binomial(q, j)? / det::powf(2.0_f64, q as f64), h);
-    }
-    Ok(m)
-}
+fn row_middle(row: &[Hom]) -> Result<Hom> { panic!("not supported in this build (Molding)") }
 
 /// A circular round's end rows to order `k` (at most 2) from its GEOMETRY, not its
 /// parametrization (the role of the fork's `sm_SbGeometricRows`, archive/wip/85c-curved-setback,
@@ -1781,209 +682,18 @@ fn geometric_rows(
     jets: &[Vec<Hom>],
     q: usize,
     k: usize,
-) -> core::result::Result<(Vec<Vec<Hom>>, usize), Refusal> {
-    if k == 0 || k > 2 {
-        return Err(defect(WHY_ORDER).into());
-    }
-    let row0 = el_ref(jets, 0)?;
-    let row1 = el_ref(jets, 1)?;
-    // a row's homogeneous point at `s` in [0, 1] (Bernstein form)
-    let at = |row: &[Hom], s: f64| -> Result<Hom> {
-        let mut h = HOM_ZERO;
-        for j in 0..=q {
-            let mut b = binomial(q, j)?;
-            for _ in 0..j {
-                b *= s;
-            }
-            for _ in j..q {
-                b *= 1.0 - s;
-            }
-            h = axpy(&h, b, el_ref(row, j)?);
-        }
-        Ok(h)
-    };
-    let mid_of = |row: &[Hom]| at(row, 0.5);
-    let a = euclid(el_ref(row0, 0)?);
-    let m = euclid(&mid_of(row0)?);
-    let b = euclid(el_ref(row0, q)?);
-    let (a0, b0) = (a - b, m - b);
-    let axb = a0.cross(b0);
-    let axb2 = axb.dot(axb);
-    if !(axb2 > 0.0) {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a round's end section is not a circular arc",
-        ));
-    }
-    let c = b + (b0 * a0.dot(a0) - a0 * b0.dot(b0)).cross(axb) * (0.5 / axb2);
-    let r = (a - c).length();
-    // C is the circle through the ends and the middle: the section is that circle's arc where
-    // its quarter points lie on it too (a section that is not an arc leaves it there)
-    for s in [0.25, 0.75] {
-        let p = euclid(&at(row0, s)?);
-        if !(((p - c).length() - r).abs() <= 1.0e-9 * (1.0 + r))
-            || !((p - c).dot(axb).abs() <= 1.0e-9 * (1.0 + r) * axb2.sqrt())
-        {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: a round's end section is not a circular arc",
-            ));
-        }
-    }
-    let ua = (a - c).unitize()?;
-    let ub = (b - c).unitize()?;
-    let cos = ua.dot(ub);
-    if !(cos > -1.0 + 1.0e-9) {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a round's end section spans half its ball or more",
-        ));
-    }
-    let mut t = ua.cross(ub).unitize()?;
-    // T toward the round's rails' increasing parameter (its raw derivative along, at the middle)
-    let d = mid_of(row1)?;
-    let dx = Vec3::new(d[0] - d[3] * m.x, d[1] - d[3] * m.y, d[2] - d[3] * m.z);
-    if dx.dot(t) < 0.0 {
-        t = -t;
-    }
-    let w1 = (0.5 * (1.0 + cos)).sqrt();
-    let p1 = c + (ua + ub) * (r / (1.0 + cos));
-    // the arc, degree 2, and its homogeneous tangent V = w H' - w' H (spatial, degree 2 after
-    // the cancellation, computed as degree 3)
-    let arc = [(a, 1.0), (p1, w1), (b, 1.0)];
-    let hx: Bern = arc.iter().map(|(p, w)| p.x * w).collect();
-    let hy: Bern = arc.iter().map(|(p, w)| p.y * w).collect();
-    let hz: Bern = arc.iter().map(|(p, w)| p.z * w).collect();
-    let hw: Bern = arc.iter().map(|(_, w)| *w).collect();
-    let deriv = |b: &[f64]| -> Bern {
-        let n = b.len().saturating_sub(1) as f64;
-        b.iter()
-            .zip(b.iter().skip(1))
-            .map(|(x0, x1)| n * (x1 - x0))
-            .collect()
-    };
-    let tangent = |hc: &[f64]| -> Result<Bern> {
-        let t1 = bern_mul(&hw, &deriv(hc))?;
-        let t2 = bern_mul(&deriv(&hw), hc)?;
-        Ok(t1.iter().zip(&t2).map(|(x, y)| x - y).collect())
-    };
-    let v = [tangent(&hx)?, tangent(&hy)?, tangent(&hz)?];
-    let [vx, vy, vz] = &v;
-    let lv = vx.len();
-    // the derivative across the end: T + beta(t) V(t), beta linear, its ends set so that it runs
-    // along the rails there (the raw derivative's direction at each rail end: the rail's
-    // tangent, a direction of the geometry): T + beta V in the round's tangent plane all along
-    let mut beta = [0.0; 2];
-    for (e, be) in beta.iter_mut().enumerate() {
-        let col = if e == 0 { 0 } else { q };
-        let (h0, h1) = (el(row0, col)?, el(row1, col)?);
-        let p0 = euclid(&h0);
-        let d1 = Vec3::new(
-            h1[0] - h1[3] * p0.x,
-            h1[1] - h1[3] * p0.y,
-            h1[2] - h1[3] * p0.z,
-        );
-        let i = if e == 0 {
-            0
-        } else {
-            lv.checked_sub(1).ok_or_else(past_table)?
-        };
-        let v0 = Vec3::new(el(vx, i)?, el(vy, i)?, el(vz, i)?);
-        let along = d1.dot(t);
-        if !(along > 0.0) {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: a round's rail turns back across its end section",
-            ));
-        }
-        *be = d1.dot(v0) / (v0.dot(v0) * along);
-    }
-    let deg = lv; // beta V's degree
-    let mut out = vec![vec![HOM_ZERO; deg + 1]; k + 1];
-    for (cc, hc) in [&hx, &hy, &hz, &hw].into_iter().enumerate() {
-        let up = bern_elevate(hc, deg)?;
-        for (j, h) in el_mut(&mut out, 0)?.iter_mut().enumerate() {
-            *el_mut(h, cc)? = el(&up, j)?;
-        }
-    }
-    for (cc, (tc, vc)) in [t.x, t.y, t.z].into_iter().zip(&v).enumerate() {
-        let bv = bern_mul(&beta, vc)?;
-        for (j, h) in el_mut(&mut out, 1)?.iter_mut().enumerate() {
-            *el_mut(h, cc)? = tc + el(&bv, j)?;
-        }
-    }
-    if k == 2 {
-        // the round a straight sweep of its section at its end: its raw first derivative the
-        // same translation at every column, its second (by the rails' mean arc length) none,
-        // and its rails square to the section (beta 0)
-        let row2 = el_ref(jets, 2)?;
-        let size = 1.0 + r;
-        let mut first: Option<Vec3> = None;
-        for col in 0..=q {
-            let (h0, h1, h2) = (el(row0, col)?, el(row1, col)?, el(row2, col)?);
-            let w0 = h0[3];
-            let p0 = euclid(&h0);
-            let p1 = (xyz(&h1) - p0 * h1[3]) / w0;
-            let p2 = (xyz(&h2) - p1 * (2.0 * h1[3]) - p0 * h2[3]) / w0;
-            let f = *first.get_or_insert(p1);
-            if !((p1 - f).length() <= 1.0e-9 * f.length()) || !(p2.length() <= 1.0e-9 * size) {
-                return Err(Refusal::invalid(
-                    "SmBlendSetback: a G2 fill's rows beside a circular round are built where it is a straight sweep of its end section only",
-                ));
-            }
-        }
-        let beta_max = beta.iter().fold(0.0f64, |x, y| x.max(y.abs()));
-        let v_max = vx
-            .iter()
-            .chain(vy)
-            .chain(vz)
-            .fold(0.0f64, |x, y| x.max(y.abs()));
-        let beta_v = beta_max * v_max;
-        if !(beta_v <= 1.0e-9) {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: a G2 fill's rows beside a circular round need its rails square to its end section",
-            ));
-        }
-    }
-    Ok((out, deg))
-}
+) -> core::result::Result<(Vec<Vec<Hom>>, usize), Refusal> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbMonomials`: the monomials `x^a y^b`, `a + b <= d`, in a fixed order.
-fn monomials(d: usize) -> Vec<(usize, usize)> {
-    let mut m = Vec::new();
-    for t in 0..=d {
-        for a in (0..=t).rev() {
-            m.push((a, t - a));
-        }
-    }
-    m
-}
+fn monomials(d: usize) -> Vec<(usize, usize)> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbAlong`: `x^a y^b` along the line `(x(v), y(v))` (Bernstein, degree 1 each), raised
 /// to degree `deg`.
-fn along_line(a: usize, b: usize, x: &[f64], y: &[f64], deg: usize) -> Result<Bern> {
-    let mut s = vec![1.0];
-    for _ in 0..a {
-        s = bern_mul(&s, x)?;
-    }
-    for _ in 0..b {
-        s = bern_mul(&s, y)?;
-    }
-    bern_elevate(&s, deg)
-}
+fn along_line(a: usize, b: usize, x: &[f64], y: &[f64], deg: usize) -> Result<Bern> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbOver`: `x^a y^b` over the bilinear patch `(x(s, t), y(s, t))`, raised to degree
 /// `(deg, deg)`.
-fn over_patch(a: usize, b: usize, x: &Tensor, y: &Tensor, deg: usize) -> Result<Tensor> {
-    let mut s = Tensor {
-        p: 0,
-        q: 0,
-        c: vec![1.0],
-    };
-    for _ in 0..a {
-        s = tensor_mul(&s, x)?;
-    }
-    for _ in 0..b {
-        s = tensor_mul(&s, y)?;
-    }
-    tensor_elevate(&s, deg, deg)
-}
+fn over_patch(a: usize, b: usize, x: &Tensor, y: &Tensor, deg: usize) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `SM_SB_GX`: Gauss-Legendre, 8 points on `[0, 1]`.
 const GX: [f64; 8] = [
@@ -2025,90 +735,7 @@ fn affine_solutions(
     m: usize,
     n: usize,
     tol: f64,
-) -> Result<Option<Affine>> {
-    for i in 0..m {
-        let mut max = 0.0;
-        for j in 0..n {
-            max = smax(max, el(&a, i * n + j)?.abs());
-        }
-        if max > 0.0 {
-            for j in 0..n {
-                *el_mut(&mut a, i * n + j)? /= max;
-            }
-            *el_mut(&mut b, i)? /= max;
-        }
-    }
-    let mut col: Vec<usize> = (0..n).collect();
-    let mut r = 0;
-    while r < m && r < n {
-        let (mut pi, mut pj) = (r, r);
-        let mut best = 0.0;
-        for i in r..m {
-            for j in r..n {
-                let x = el(&a, i * n + j)?.abs();
-                if x > best {
-                    best = x;
-                    pi = i;
-                    pj = j;
-                }
-            }
-        }
-        if !(best > 1.0e-10) {
-            break;
-        }
-        if pi != r {
-            for j in 0..n {
-                a.swap(pi * n + j, r * n + j);
-            }
-            if b.get(pi).is_none() || b.get(r).is_none() {
-                return Err(defect(WHY_PIVOT));
-            }
-            b.swap(pi, r);
-        }
-        if pj != r {
-            for i in 0..m {
-                a.swap(i * n + pj, i * n + r);
-            }
-            col.swap(pj, r);
-        }
-        for i in 0..m {
-            if i == r {
-                continue;
-            }
-            let f = el(&a, i * n + r)? / el(&a, r * n + r)?;
-            if f == 0.0 {
-                continue;
-            }
-            for j in r..n {
-                let arj = el(&a, r * n + j)?;
-                *el_mut(&mut a, i * n + j)? -= f * arj;
-            }
-            let br = el(&b, r)?;
-            *el_mut(&mut b, i)? -= f * br;
-        }
-        r += 1;
-    }
-    for i in r..m {
-        if el(&b, i)?.abs() > tol {
-            return Ok(None);
-        }
-    }
-    // pivot rows: A[i][i] x_i + sum_{free j} A[i][j] x_j = b_i
-    let mut x0 = vec![0.0; n];
-    for i in 0..r {
-        *el_mut(&mut x0, el(&col, i)?)? = el(&b, i)? / el(&a, i * n + i)?;
-    }
-    let mut z = Vec::new();
-    for f in r..n {
-        let mut zf = vec![0.0; n];
-        *el_mut(&mut zf, el(&col, f)?)? = 1.0;
-        for i in 0..r {
-            *el_mut(&mut zf, el(&col, i)?)? = -el(&a, i * n + f)? / el(&a, i * n + i)?;
-        }
-        z.push(zf);
-    }
-    Ok(Some(Affine { x0, z }))
-}
+) -> Result<Option<Affine>> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbLeastSquares`: the least squares solution of `M y = c` (`rows x cols`, row-major,
 /// `rows >= cols`) by Householder QR; `None` (`FALSE`) when `M`'s columns are dependent
@@ -2119,78 +746,7 @@ fn least_squares(
     rows: usize,
     cols: usize,
     tol: f64,
-) -> Result<Option<Vec<f64>>> {
-    if rows < cols {
-        return Ok(None);
-    }
-    let mut diag = vec![0.0; cols];
-    for k in 0..cols {
-        let mut norm = 0.0;
-        for i in k..rows {
-            let x = el(&mm, i * cols + k)?;
-            norm += x * x;
-        }
-        let norm = sqrt(norm);
-        if !(norm > 0.0) {
-            return Ok(None);
-        }
-        let alpha = if el(&mm, k * cols + k)? > 0.0 {
-            -norm
-        } else {
-            norm
-        };
-        let mut v = vec![0.0; rows - k];
-        for i in k..rows {
-            *el_mut(&mut v, i - k)? = el(&mm, i * cols + k)?;
-        }
-        *el_mut(&mut v, 0)? -= alpha;
-        let mut dv = 0.0;
-        for &vi in &v {
-            dv += vi * vi;
-        }
-        if dv > 0.0 {
-            for j in k..cols {
-                let mut s = 0.0;
-                for i in k..rows {
-                    s += el(&v, i - k)? * el(&mm, i * cols + j)?;
-                }
-                let s = 2.0 * s / dv;
-                for i in k..rows {
-                    let vi = el(&v, i - k)?;
-                    *el_mut(&mut mm, i * cols + j)? -= s * vi;
-                }
-            }
-            let mut s = 0.0;
-            for i in k..rows {
-                s += el(&v, i - k)? * el(&c, i)?;
-            }
-            let s = 2.0 * s / dv;
-            for i in k..rows {
-                let vi = el(&v, i - k)?;
-                *el_mut(&mut c, i)? -= s * vi;
-            }
-        }
-        *el_mut(&mut diag, k)? = el(&mm, k * cols + k)?;
-    }
-    let mut max = 0.0;
-    for &d in &diag {
-        max = smax(max, d.abs());
-    }
-    for &d in &diag {
-        if !(d.abs() > tol * max) {
-            return Ok(None);
-        }
-    }
-    let mut y = vec![0.0; cols];
-    for k in (0..cols).rev() {
-        let mut s = el(&c, k)?;
-        for j in k + 1..cols {
-            s -= el(&mm, k * cols + j)? * el(&y, j)?;
-        }
-        *el_mut(&mut y, k)? = s / el(&mm, k * cols + k)?;
-    }
-    Ok(Some(y))
-}
+) -> Result<Option<Vec<f64>>> { panic!("not supported in this build (Molding)") }
 
 /// `SmBlendSetback::Round`: a round at the corner, ending at its setback. The round must
 /// meet its faces to the fill's order at the faces at its end section (a G1 round eased first
@@ -2263,18 +819,7 @@ pub fn fill_hole(
     rounds: &[Round<'_>],
     order: usize,
     tol: f64,
-) -> core::result::Result<Fill, Refusal> {
-    fill_hole_to(
-        kernel,
-        faces,
-        rounds,
-        FillOrders {
-            rounds: order,
-            faces: order,
-        },
-        tol,
-    )
-}
+) -> core::result::Result<Fill, Refusal> { panic!("not supported in this build (Molding)") }
 
 /// The orders a fill meets its neighbours to: the rounds (and its own parts to each other)
 /// and the faces.
@@ -2305,18 +850,7 @@ pub fn fill_hole_to(
     rounds: &[Round<'_>],
     orders: FillOrders,
     tol: f64,
-) -> core::result::Result<Fill, Refusal> {
-    fill_hole_with(
-        kernel,
-        faces,
-        rounds,
-        orders,
-        tol,
-        None,
-        true,
-        &mut FillStats::default(),
-    )
-}
+) -> core::result::Result<Fill, Refusal> { panic!("not supported in this build (Molding)") }
 
 /// [`fill_hole`], with its work and whether a G1 fill was refused as uncertified
 /// (`stats`; the fork's `Fill::m_bUncertified`, which the corner reads on refusal).
@@ -2331,22 +865,7 @@ pub fn fill_hole_counted(
     tol: f64,
     certify_convexity: bool,
     stats: &mut FillStats,
-) -> core::result::Result<Fill, Refusal> {
-    let orders = FillOrders {
-        rounds: order,
-        faces: order,
-    };
-    fill_hole_with(
-        kernel,
-        faces,
-        rounds,
-        orders,
-        tol,
-        None,
-        certify_convexity,
-        stats,
-    )
-}
+) -> core::result::Result<Fill, Refusal> { panic!("not supported in this build (Molding)") }
 
 /// `SmBlendSetback::Probe` (the fork's 250cb3f, f1d81f4): [`certified_scale`]'s probe of a
 /// G1 fill at degree 9: whether its conditions can be met (`feasible`), and the least
@@ -2401,11 +920,7 @@ pub struct FillStats {
 }
 
 impl FillStats {
-    fn record_qp_work(&mut self, work: qp::QpStats) {
-        self.qp_rows_built = self.qp_rows_built.saturating_add(work.rows_built);
-        self.qp_peak_rows_held = self.qp_peak_rows_held.max(work.peak_rows_held);
-        self.qp_steps = self.qp_steps.saturating_add(work.steps);
-    }
+    fn record_qp_work(&mut self, work: qp::QpStats) { panic!("not supported in this build (Molding)") }
 }
 
 /// `SmBlendSetback::FillHoleProbe`: the G1 fill (order 1) probed as `probe` asks, or built
@@ -2420,13 +935,7 @@ pub fn fill_hole_probe(
     tol: f64,
     probe: &mut Probe,
     stats: &mut FillStats,
-) -> core::result::Result<Fill, Refusal> {
-    let g1 = FillOrders {
-        rounds: 1,
-        faces: 1,
-    };
-    fill_hole_probe_orders(kernel, faces, rounds, g1, tol, probe, stats)
-}
+) -> core::result::Result<Fill, Refusal> { panic!("not supported in this build (Molding)") }
 
 /// [`fill_hole_probe`] to `orders` (a corner's growth tries its own fill's order, not only
 /// the G1's, #13775).
@@ -2452,747 +961,7 @@ fn fill_hole_with(
     probe: Option<&mut Probe>,
     certify_convexity: bool,
     stats: &mut FillStats,
-) -> core::result::Result<Fill, Refusal> {
-    *stats = FillStats::default();
-    let order = orders.rounds;
-    if order != 1 && order != 2 {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a setback fill is of order 1 (G1) or 2 (G2)",
-        ));
-    }
-    if (orders.faces != 1 && orders.faces != 2) || orders.faces > order {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a setback fill meets its faces to order 1 or 2, at most its rounds' order",
-        ));
-    }
-    if !(tol > 0.0) || rounds.len() < 3 || faces.len() != rounds.len() {
-        return Err(Refusal::invalid(
-            "SmBlendSetback: a setback fill needs three or more rounds, as many faces, and a positive tolerance",
-        ));
-    }
-    let n = rounds.len();
-    let k = order;
-    let kf = orders.faces; // the order at the faces
-    let big_n = 2 * k + 1; // the setback patches' degree across the hole
-                           // beside a curved face the rounds' second derivatives along too (their k)
-    let any_curved = faces.iter().any(Face::is_curved);
-
-    // each round's jets at its end, and the faces its across ends lie on
-    let mut jets: Vec<Vec<Vec<Hom>>> = Vec::with_capacity(n);
-    let mut qs: Vec<usize> = Vec::with_capacity(n);
-    let mut face_at = [vec![n; n], vec![n; n]];
-    for (r, round) in rounds.iter().enumerate() {
-        let RoundJets { h, q } =
-            round_jets(kernel, round, if any_curved { smax_usize(k, 2) } else { k })?;
-        // beside circular rounds a fill of a higher order than its faces' (G2 to the rounds,
-        // G1 to the faces) takes their rows from their geometry
-        let (h, q) = if kf < k {
-            geometric_rows(&h, q, k)?
-        } else {
-            (h, q)
-        };
-        for (e, at_e) in face_at.iter_mut().enumerate() {
-            let hp = el_ref(el_ref(&h, 0)?, if e == 0 { 0 } else { q })?;
-            let p = euclid(hp);
-            let slot = el_mut(at_e, r)?;
-            for (f, face) in faces.iter().enumerate() {
-                if face.distance(p).0.abs() <= tol {
-                    if *slot != n {
-                        return Err(Refusal::invalid(
-                            "SmBlendSetback: a round's rail lies on two of the faces",
-                        ));
-                    }
-                    *slot = f;
-                }
-            }
-            if *slot == n {
-                return Err(Refusal::invalid(
-                    "SmBlendSetback: a round's rail lies on none of the faces",
-                ));
-            }
-        }
-        jets.push(h);
-        qs.push(q);
-    }
-    // the cycle, face to face
-    let mut cycle_round: Vec<usize> = Vec::with_capacity(n);
-    let mut cycle_face: Vec<usize> = Vec::with_capacity(n);
-    let mut cycle_rev: Vec<bool> = Vec::with_capacity(n);
-    {
-        let not_closed = || {
-            Refusal::invalid(
-                "SmBlendSetback: the rounds do not close round the vertex face to face",
-            )
-        };
-        let [at0, at1] = &face_at;
-        let mut used = vec![false; n];
-        let mut r = 0;
-        let mut rev = false;
-        cycle_face.push(el(at0, 0)?);
-        for m in 0..n {
-            *el_mut(&mut used, r)? = true;
-            cycle_round.push(r);
-            cycle_rev.push(rev);
-            let next = if rev { el(at0, r)? } else { el(at1, r)? };
-            if m + 1 == n {
-                if next != el(&cycle_face, 0)? {
-                    return Err(not_closed());
-                }
-                break;
-            }
-            cycle_face.push(next);
-            let mut found = n;
-            for o in 0..n {
-                if !el(&used, o)? && (el(at0, o)? == next || el(at1, o)? == next) {
-                    if found != n {
-                        return Err(Refusal::invalid(
-                            "SmBlendSetback: a face lies between more than two of the rounds",
-                        ));
-                    }
-                    found = o;
-                }
-            }
-            if found == n {
-                return Err(not_closed());
-            }
-            rev = el(at1, found)? == next;
-            r = found;
-        }
-        let mut face_used = vec![false; n];
-        for &f in &cycle_face {
-            let slot = el_mut(&mut face_used, f)?;
-            if *slot {
-                return Err(not_closed());
-            }
-            *slot = true;
-        }
-    }
-    if any_curved {
-        if k != 1 || probe.as_ref().is_some_and(|p| !p.fill) {
-            return Err(Refusal::invalid(
-                "SmBlendSetback: beside a curved face only a G1 fill is built, and probed only as the fill itself",
-            ));
-        }
-        stats.curved_fills += 1;
-        let margin = probe.as_ref().is_some_and(|p| p.rounding_margin);
-        return curved::graph_g1_curved(
-            &curved::CurvedInput {
-                faces,
-                rounds,
-                jets: &jets,
-                qs: &qs,
-                round: &cycle_round,
-                face: &cycle_face,
-                rev: &cycle_rev,
-                tol,
-                margin,
-            },
-            stats,
-        );
-    }
-    if k == 1 {
-        return graph::graph_g1(
-            &graph::GraphInput {
-                faces,
-                rounds,
-                jets: &jets,
-                qs: &qs,
-                round: &cycle_round,
-                face: &cycle_face,
-                rev: &cycle_rev,
-                tol,
-            },
-            stats,
-            probe,
-        );
-    }
-    let face_of = |m: usize| -> Result<&Face> { el_ref(faces, el(&cycle_face, m % n)?) };
-
-    // the domain
-    let nf = n as f64;
-    let bs: Vec<Point2> = (0..n)
-        .map(|m| {
-            Point2::new(
-                det::cos(2.0 * PI * m as f64 / nf),
-                det::sin(2.0 * PI * m as f64 / nf),
-            )
-        })
-        .collect();
-    let mut ts: Vec<Vec2> = Vec::with_capacity(n);
-    for m in 0..n {
-        ts.push((el(&bs, (m + 1) % n)? - el(&bs, m)?).unitize()?);
-    }
-    let mut sigma: Vec<Vec2> = Vec::with_capacity(n);
-    for m in 0..n {
-        sigma.push(el(&ts, m)? + el(&ts, (m + n - 1) % n)?);
-    }
-
-    // the setback patches' first k + 1 rows, from the rounds: homogeneous Hermite data at
-    // u = 0, the rail parameter run toward the corner at a speed lambda giving the patch a
-    // speed across of its spoke (from its end section's middle to the middle of the end
-    // sections' middles). Half that left saddles in the box corner's setback patches
-    // (Gaussian curvature down to -0.82 at r 2, against the corner ball's 0.25); the whole
-    // spoke, -0.25
-    let mut round_rows: Vec<Vec<Vec<Hom>>> = Vec::with_capacity(n); // [m][i][j], i = 0 ..= k
-    {
-        let mut mids: Vec<Point3> = Vec::with_capacity(n);
-        let mut centre = Vec3::ZERO;
-        let mut speeds: Vec<f64> = Vec::with_capacity(n);
-        for &r in &cycle_round {
-            // the end section's middle and its speed along there on the rows the patch takes:
-            // by s in the section's standard form, or `geometric_rows`' beside circles of a fill
-            // G1 to its faces; the middle of the geometry's parameter across, not of the round's
-            // own (tangency-labs/solidcore#2697)
-            let jets_r = el_ref(&jets, r)?;
-            let m0 = row_middle(el_ref(jets_r, 0)?)?;
-            let m1 = row_middle(el_ref(jets_r, 1)?)?;
-            let point = euclid(&m0);
-            let speed = (xyz(&m1) - point * m1[3]) / m0[3];
-            mids.push(point);
-            speeds.push(speed.length());
-            centre += point * (1.0 / nf);
-        }
-        for m in 0..n {
-            let r = el(&cycle_round, m)?;
-            let round = el_ref(rounds, r)?;
-            let speed = el(&speeds, m)?;
-            if !(speed > 0.0) {
-                return Err(Refusal::invalid(
-                    "SmBlendSetback: a round does not move along its rails at its end",
-                ));
-            }
-            let mut lambda = (el(&mids, m)? - centre).length() / speed;
-            if !round.corner_above {
-                lambda = -lambda;
-            }
-            let q = el(&qs, r)?;
-            let rev = el(&cycle_rev, m)?;
-            let jets_r = el_ref(&jets, r)?;
-            let mut hs = vec![vec![HOM_ZERO; q + 1]; k + 1];
-            let mut scale = 1.0;
-            for (j, hj) in hs.iter_mut().enumerate() {
-                let jet = el_ref(jets_r, j)?;
-                for (c, hjc) in hj.iter_mut().enumerate() {
-                    let cc = if rev { q - c } else { c };
-                    *hjc = el(jet, cc)?;
-                    for x in hjc.iter_mut() {
-                        *x *= scale;
-                    }
-                }
-                scale *= lambda;
-            }
-            let mut rows = vec![vec![HOM_ZERO; q + 1]; k + 1];
-            for c in 0..=q {
-                let r0 = el(el_ref(&hs, 0)?, c)?;
-                *el_mut(el_mut(&mut rows, 0)?, c)? = r0;
-                if k >= 1 {
-                    let r1 = axpy(&r0, 1.0 / big_n as f64, el_ref(el_ref(&hs, 1)?, c)?);
-                    *el_mut(el_mut(&mut rows, 1)?, c)? = r1;
-                    if k >= 2 {
-                        let mut h = axpy(&HOM_ZERO, 2.0, &r1);
-                        h = axpy(&h, -1.0, &r0);
-                        let r2 = axpy(
-                            &h,
-                            1.0 / (big_n * (big_n - 1)) as f64,
-                            el_ref(el_ref(&hs, 2)?, c)?,
-                        );
-                        *el_mut(el_mut(&mut rows, 2)?, c)? = r2;
-                    }
-                }
-            }
-            // they must meet the faces to the faces' order kf: their first and last kf + 1
-            // columns on the faces' planes
-            for row in &rows {
-                for c in 0..=kf {
-                    for e in 0..2 {
-                        let col = if e == 0 {
-                            c
-                        } else {
-                            q.checked_sub(c).ok_or_else(past_table)?
-                        };
-                        let h = el_ref(row, col)?;
-                        let face = face_of(m + e)?;
-                        if !(h[3] > 0.0) {
-                            return Err(Refusal::invalid(
-                                "SmBlendSetback: a round's weights must be positive",
-                            ));
-                        }
-                        if (euclid(h) - face.point).dot(face.normal).abs() > tol {
-                            return Err(Refusal::invalid(
-                                "SmBlendSetback: a round does not meet its faces to the fill's order at its end (a G1 round is eased first for a G2 fill)",
-                            ));
-                        }
-                    }
-                }
-            }
-            round_rows.push(rows);
-        }
-    }
-
-    // the corner's convexity and the certificate's axis e (the graph fill's rule): each
-    // round's section midpoint against its faces, e into the material at a convex corner
-    // and out of it at a concave one; a corner of mixed convexity has its own ruling (the
-    // lifted normal field) and is not certified here
-    let mut sum_axis = Vec3::ZERO;
-    let mut convex = 0i32;
-    for m in 0..n {
-        let face = face_of(m)?;
-        sum_axis += face.normal;
-        let rows_m = el_ref(&round_rows, m)?;
-        let h0 = el_ref(rows_m, 0)?;
-        let q = h0.len() - 1;
-        let mut mh = HOM_ZERO;
-        for (c, hc) in h0.iter().enumerate() {
-            mh = axpy(&mh, binomial(q, c)? / det::powf(2.0_f64, q as f64), hc);
-        }
-        let mid = Point3::new(mh[0] / mh[3], mh[1] / mh[3], mh[2] / mh[3]);
-        let side = if (mid - face.point).dot(face.normal) < 0.0 {
-            1i32
-        } else {
-            -1i32
-        };
-        if convex != 0 && side != convex {
-            convex = 0;
-            break;
-        }
-        convex = side;
-    }
-    let cert_axis = if convex != 0 {
-        Some((sum_axis * if convex > 0 { -1.0 } else { 1.0 }).unitize()?)
-    } else {
-        None
-    };
-
-    // the interior map's degree: the least from 2k + 1 at which its conditions can be met
-    // and no patch's control net turns back
-    let mut turned_back = false;
-    for d in big_n..=9 {
-        let mono = monomials(d);
-        let mc = mono.len();
-        let unknowns = 3 * mc;
-
-        // each edge's rows from F per monomial: D0, D1, D2 (degree d across)
-        let mut edge_basis: Vec<Vec<Vec<Bern>>> = vec![vec![vec![Vec::new(); mc]; k + 1]; n];
-        for (m, eb) in edge_basis.iter_mut().enumerate() {
-            let b0 = el(&bs, m)?;
-            let b1 = el(&bs, (m + 1) % n)?;
-            let x = [b0.x, b1.x];
-            let y = [b0.y, b1.y];
-            let d0 = el(&sigma, m)?;
-            let d1 = -el(&sigma, (m + 1) % n)?;
-            let dx = [d0.x, d1.x];
-            let dy = [d0.y, d1.y];
-            let dxx = bern_mul(&dx, &dx)?;
-            let dxy = bern_mul(&dx, &dy)?;
-            let dyy = bern_mul(&dy, &dy)?;
-            for (j, &(a, b)) in mono.iter().enumerate() {
-                *el_mut(el_mut(eb, 0)?, j)? = along_line(a, b, &x, &y, d)?;
-                // D1: x^a y^b differentiated along the field: a x^(a-1) y^b dx + b x^a
-                // y^(b-1) dy
-                let mut s1 = vec![0.0; d + 1];
-                if a >= 1 {
-                    let t =
-                        bern_elevate(&bern_mul(&along_line(a - 1, b, &x, &y, d - 1)?, &dx)?, d)?;
-                    for (si, &ti) in s1.iter_mut().zip(&t) {
-                        *si += a as f64 * ti;
-                    }
-                }
-                if b >= 1 {
-                    let t =
-                        bern_elevate(&bern_mul(&along_line(a, b - 1, &x, &y, d - 1)?, &dy)?, d)?;
-                    for (si, &ti) in s1.iter_mut().zip(&t) {
-                        *si += b as f64 * ti;
-                    }
-                }
-                *el_mut(el_mut(eb, 1)?, j)? = s1;
-                if k >= 2 {
-                    let mut s2 = vec![0.0; d + 1];
-                    if a >= 2 {
-                        let t = bern_elevate(
-                            &bern_mul(&along_line(a - 2, b, &x, &y, d - 2)?, &dxx)?,
-                            d,
-                        )?;
-                        for (si, &ti) in s2.iter_mut().zip(&t) {
-                            *si += (a * (a - 1)) as f64 * ti;
-                        }
-                    }
-                    if a >= 1 && b >= 1 {
-                        let t = bern_elevate(
-                            &bern_mul(&along_line(a - 1, b - 1, &x, &y, d - 2)?, &dxy)?,
-                            d,
-                        )?;
-                        for (si, &ti) in s2.iter_mut().zip(&t) {
-                            *si += 2.0 * a as f64 * b as f64 * ti;
-                        }
-                    }
-                    if b >= 2 {
-                        let t = bern_elevate(
-                            &bern_mul(&along_line(a, b - 2, &x, &y, d - 2)?, &dyy)?,
-                            d,
-                        )?;
-                        for (si, &ti) in s2.iter_mut().zip(&t) {
-                            *si += (b * (b - 1)) as f64 * ti;
-                        }
-                    }
-                    *el_mut(el_mut(eb, 2)?, j)? = s2;
-                }
-            }
-        }
-        // each interior part's net per monomial, degree (d, d): corners (0, 0) the centre,
-        // (1, 0) the middle of edge q, (1, 1) B_q, (0, 1) the middle of edge q - 1
-        let mut part_basis: Vec<Vec<Tensor>> = Vec::with_capacity(n);
-        for q in 0..n {
-            let c = Point2::new(0.0, 0.0);
-            let bq = el(&bs, q)?;
-            let bn = el(&bs, (q + 1) % n)?;
-            let bp = el(&bs, (q + n - 1) % n)?;
-            let mq = Point2::new((bq.x + bn.x) * 0.5, (bq.y + bn.y) * 0.5);
-            let mp = Point2::new((bq.x + bp.x) * 0.5, (bq.y + bp.y) * 0.5);
-            let tx = Tensor {
-                p: 1,
-                q: 1,
-                c: vec![c.x, mp.x, mq.x, bq.x],
-            };
-            let ty = Tensor {
-                p: 1,
-                q: 1,
-                c: vec![c.y, mp.y, mq.y, bq.y],
-            };
-            let mut parts = Vec::with_capacity(mc);
-            for &(a, b) in &mono {
-                parts.push(over_patch(a, b, &tx, &ty, d)?);
-            }
-            part_basis.push(parts);
-        }
-
-        // the nets for a given vector of F's coefficients x[c M + j]
-        let nets = |xs: &[f64]| -> Result<Vec<Net>> {
-            let mut out: Vec<Net> = Vec::with_capacity(2 * n);
-            for m in 0..n {
-                let qv = el(&qs, el(&cycle_round, m)?)?.max(d);
-                let mut net = Net {
-                    p: big_n,
-                    q: qv,
-                    pts: vec![HOM_ZERO; (big_n + 1) * (qv + 1)],
-                };
-                // the round's rows, raised across to qv
-                let rows_m = el_ref(&round_rows, m)?;
-                for i in 0..=k {
-                    let row = el_ref(rows_m, i)?;
-                    for c in 0..4 {
-                        let mut s: Bern = Vec::with_capacity(row.len());
-                        for h in row {
-                            s.push(el(h, c)?);
-                        }
-                        let s = bern_elevate(&s, qv)?;
-                        for j in 0..=qv {
-                            *el_mut(el_mut(&mut net.pts, i * (qv + 1) + j)?, c)? = el(&s, j)?;
-                        }
-                    }
-                }
-                // F's: E0 = D0, E1 = -D1, E2 = D2 at u = 1
-                let eb = el_ref(&edge_basis, m)?;
-                let mut es = vec![vec![HOM_ZERO; qv + 1]; k + 1];
-                for (l, el_row) in es.iter_mut().enumerate() {
-                    let ebl = el_ref(eb, l)?;
-                    for c in 0..3 {
-                        let mut s = vec![0.0; d + 1];
-                        for j in 0..mc {
-                            let x = el(xs, c * mc + j)?;
-                            if x == 0.0 {
-                                continue;
-                            }
-                            let ebj = el_ref(ebl, j)?;
-                            for (i, si) in s.iter_mut().enumerate() {
-                                *si += x * el(ebj, i)?;
-                            }
-                        }
-                        let s = bern_elevate(&s, qv)?;
-                        let sign = if l == 1 { -1.0 } else { 1.0 };
-                        for (j, h) in el_row.iter_mut().enumerate() {
-                            *el_mut(h, c)? = sign * el(&s, j)?;
-                        }
-                    }
-                }
-                for j in 0..=qv {
-                    let mut pn = el(el_ref(&es, 0)?, j)?;
-                    pn[3] = 1.0;
-                    *el_mut(&mut net.pts, big_n * (qv + 1) + j)? = pn;
-                    let pn1 = axpy(&pn, -1.0 / big_n as f64, el_ref(el_ref(&es, 1)?, j)?);
-                    *el_mut(&mut net.pts, (big_n - 1) * (qv + 1) + j)? = pn1;
-                    if k >= 2 {
-                        let mut h = axpy(&HOM_ZERO, 2.0, &pn1);
-                        h = axpy(&h, -1.0, &pn);
-                        *el_mut(&mut net.pts, (big_n - 2) * (qv + 1) + j)? = axpy(
-                            &h,
-                            1.0 / (big_n * (big_n - 1)) as f64,
-                            el_ref(el_ref(&es, 2)?, j)?,
-                        );
-                    }
-                }
-                out.push(net);
-            }
-            for parts in &part_basis {
-                let mut net = Net {
-                    p: d,
-                    q: d,
-                    pts: vec![[0.0, 0.0, 0.0, 1.0]; (d + 1) * (d + 1)],
-                };
-                for c in 0..3 {
-                    for (j, part) in parts.iter().enumerate() {
-                        let x = el(xs, c * mc + j)?;
-                        if x == 0.0 {
-                            continue;
-                        }
-                        for (h, &pc) in net.pts.iter_mut().zip(&part.c) {
-                            *el_mut(h, c)? += x * pc;
-                        }
-                    }
-                }
-                out.push(net);
-            }
-            Ok(out)
-        };
-        // the conditions: F's rows of each setback patch, their first kf + 1 columns on face
-        // m's plane and their last kf + 1 on face m + 1's
-        let conditions = |nets: &[Net]| -> Result<Vec<f64>> {
-            let mut out = Vec::new();
-            for m in 0..n {
-                let net = el_ref(nets, m)?;
-                for i in big_n - k..=big_n {
-                    for c in 0..=kf {
-                        for e in 0..2 {
-                            let col = if e == 0 {
-                                c
-                            } else {
-                                net.q.checked_sub(c).ok_or_else(past_table)?
-                            };
-                            let h = el_ref(&net.pts, i * (net.q + 1) + col)?;
-                            let face = face_of(m + e)?;
-                            let nrm = face.normal;
-                            out.push(
-                                nrm.x * h[0] + nrm.y * h[1] + nrm.z * h[2]
-                                    - nrm.dot(face.point) * h[3],
-                            );
-                        }
-                    }
-                }
-            }
-            Ok(out)
-        };
-        // the bending energy's terms, each squared and summed
-        let energy = |nets: &[Net]| -> Result<Vec<f64>> {
-            let mut out = Vec::new();
-            for net in nets {
-                for (&gx1, &gw1) in GX.iter().zip(&GW) {
-                    for (&gx2, &gw2) in GX.iter().zip(&GW) {
-                        let [ruu, ruv, rvv] = second(net, gx1, gx2)?;
-                        let w = sqrt(gw1 * gw2);
-                        for (uu, (uv, vv)) in [ruu.x, ruu.y, ruu.z]
-                            .into_iter()
-                            .zip([ruv.x, ruv.y, ruv.z].into_iter().zip([rvv.x, rvv.y, rvv.z]))
-                        {
-                            out.push(w * uu);
-                            out.push(w * sqrt(2.0) * uv);
-                            out.push(w * vv);
-                        }
-                    }
-                }
-            }
-            Ok(out)
-        };
-
-        // both affine in x: their matrices column by column
-        let x0 = vec![0.0; unknowns];
-        let nets0 = nets(&x0)?;
-        let c0 = conditions(&nets0)?;
-        let e0 = energy(&nets0)?;
-        let (lc, le) = (c0.len(), e0.len());
-        let mut ac = vec![0.0; lc * unknowns];
-        let mut ae = vec![0.0; le * unknowns];
-        for u in 0..unknowns {
-            let mut xs = vec![0.0; unknowns];
-            *el_mut(&mut xs, u)? = 1.0;
-            let nets_u = nets(&xs)?;
-            let cu = conditions(&nets_u)?;
-            let eu = energy(&nets_u)?;
-            for i in 0..lc {
-                *el_mut(&mut ac, i * unknowns + u)? = el(&cu, i)? - el(&c0, i)?;
-            }
-            for i in 0..le {
-                *el_mut(&mut ae, i * unknowns + u)? = el(&eu, i)? - el(&e0, i)?;
-            }
-        }
-        let mut rhs = vec![0.0; lc];
-        let mut size = 0.0;
-        for (ri, &ci) in rhs.iter_mut().zip(&c0) {
-            *ri = -ci;
-            size = smax(size, ci.abs());
-        }
-        let Some(Affine { x0: xp, z }) =
-            affine_solutions(ac, rhs, lc, unknowns, 1.0e-9 * (1.0 + size))?
-        else {
-            continue;
-        };
-        if z.is_empty() {
-            continue;
-        }
-        // the energy over x = xp + Z y
-        let free = z.len();
-        let mut mm = vec![0.0; le * free];
-        let mut rr = vec![0.0; le];
-        for i in 0..le {
-            let mut s = el(&e0, i)?;
-            for u in 0..unknowns {
-                s += el(&ae, i * unknowns + u)? * el(&xp, u)?;
-            }
-            *el_mut(&mut rr, i)? = -s;
-            for (f, zf) in z.iter().enumerate() {
-                let mut t = 0.0;
-                for u in 0..unknowns {
-                    t += el(&ae, i * unknowns + u)? * el(zf, u)?;
-                }
-                *el_mut(&mut mm, i * free + f)? = t;
-            }
-        }
-        let Some(y) = least_squares(mm, rr, le, free, 1.0e-12)? else {
-            continue;
-        };
-        let mut xs = xp;
-        for (zf, &yf) in z.iter().zip(&y) {
-            for (xu, &zu) in xs.iter_mut().zip(zf) {
-                *xu += zu * yf;
-            }
-        }
-        let fill_nets = nets(&xs)?;
-        let cs = conditions(&fill_nets)?;
-        let mut worst = 0.0;
-        for &c in &cs {
-            worst = smax(worst, c.abs());
-        }
-        if !(worst <= 1.0e-3 * tol) {
-            continue;
-        }
-
-        // no fold, at any convexity mix (owner, 2026-11-13): every patch's normal certified
-        // regular and one-signed against the outward normal of its round (a setback patch:
-        // the round's at its section's middle, the bisector of its faces' outward normals)
-        // or of the corner (an interior part: the faces' outward normals summed), and of one
-        // sign over the whole fill, so that its parts face one way (saddle::certified_side)
-        let mut outward = Vec3::ZERO;
-        for m in 0..n {
-            outward += face_of(m)?.normal;
-        }
-        let outward = outward.unitize()?;
-        let mut facing = 0.0;
-        for (i, net) in fill_nets.iter().enumerate() {
-            let d = if i < n {
-                (face_of(i)?.normal + face_of(i + 1)?.normal).unitize()?
-            } else {
-                outward
-            };
-            let side = saddle::certified_side(net, d)?;
-            if side == 0.0 || (facing != 0.0 && side != facing) {
-                return Err(Refusal::unbuildable(
-                    CornerStep::SetbackFillMayFold,
-                    "SmBlendSetback: the fill's normal is not certified regular and to one side of its rounds' (the fill may fold)",
-                ));
-            }
-            facing = side;
-        }
-        for m in 0..n {
-            let (sp, _, _) = first(el_ref(&fill_nets, m)?, 1.0, 0.25)?;
-            let (qp, _, _) = first(el_ref(&fill_nets, n + m)?, 1.0, 0.5)?;
-            if !((sp - qp).length() <= tol) {
-                return Err(Refusal::unbuildable(
-                    CornerStep::SetbackPatchMissesInterior,
-                    "SmBlendSetback: a setback patch does not meet the interior",
-                ));
-            }
-        }
-
-        // the fill's convexity certified (the issue's ask), as the G1 fill's is: every
-        // patch's curvature forms positive semidefinite to the certificate's tolerance.
-        // A degree that does not certify leaves the next to try; none does and the
-        // refusal below names it. A corner of mixed convexity keeps the fold certificate
-        // above (its ruling is the lifted normal field's, not this one).
-        if let Some(e_axis) = cert_axis
-            .filter(|_| certify_convexity && order == 2 && faces.iter().all(|f| !f.is_curved()))
-        {
-            let marks = certify::sides_on_planes(&fill_nets, n, faces, &cycle_face);
-            if certify::certified_convex(&fill_nets, &marks, e_axis, 6)?.is_err() {
-                stats.uncertified = true;
-                continue;
-            }
-        }
-
-        // the surfaces
-        let mut patches = Vec::with_capacity(2 * n);
-        for net in &fill_nets {
-            let mut pts = Vec::with_capacity(net.pts.len());
-            let mut ws = Vec::with_capacity(net.pts.len());
-            let mut rational = false;
-            for h in &net.pts {
-                if !(h[3] > 0.0) {
-                    return Err(SolidError::blend(
-                        OP,
-                        BlendFailure::CornerUnbuildable(CornerStep::SetbackPatchWeightNotPositive),
-                    )
-                    .into());
-                }
-                pts.push(euclid(h));
-                ws.push(h[3]);
-                if h[3] != 1.0 {
-                    rational = true;
-                }
-            }
-            let um = [net.p + 1, net.p + 1];
-            let vm = [net.q + 1, net.q + 1];
-            let knots = [0.0, 1.0];
-            patches.push(BSplineSurface::create_canonical(&CanonicalSurfaceData {
-                u_degree: net.p,
-                v_degree: net.q,
-                control_points: &pts,
-                form: BSplineSurfaceForm::Unspecified,
-                u_multiplicities: &um,
-                v_multiplicities: &vm,
-                u_knots: &knots,
-                v_knots: &knots,
-                knot_type: KnotType::Unspecified,
-                weights: if rational { Some(ws.as_slice()) } else { None },
-                uv_domain: None,
-            })?);
-        }
-        // a patch whose control net turns back is not taken (#16408): `check_brep` refuses
-        // the body it makes (its `SmBSplineSurface` test #5), so the next degree is tried, as
-        // the G1 fill beside a curved face holds its nets to the same test
-        // (`curved::net_monotone`)
-        if !nets_never_turn_back(&patches)? {
-            turned_back = true;
-            continue;
-        }
-        return Ok(Fill {
-            patches,
-            round: cycle_round,
-            face: cycle_face,
-            reversed: cycle_rev,
-            degree: d,
-        });
-    }
-    Err(if turned_back {
-        Refusal::unbuildable(CornerStep::SetbackG2NetTurnsBack, SETBACK_G2_NET_TURNS_BACK)
-    } else if stats.uncertified {
-        Refusal::unbuildable(
-            CornerStep::SetbackNoInteriorMap,
-            "SmBlendSetback: no G2 fill up to degree 9 is certified convex at these setbacks",
-        )
-    } else {
-        Refusal::unbuildable(
-            CornerStep::SetbackNoInteriorMap,
-            "SmBlendSetback: no interior map up to degree 9 meets the setback patches' conditions",
-        )
-    })
-}
+) -> core::result::Result<Fill, Refusal> { panic!("not supported in this build (Molding)") }
 
 /// The refusal of a G2 fill whose every interior map up to degree 9 that meets the setback
 /// patches' conditions leaves a patch whose control net turns back (#16408).
@@ -3202,15 +971,7 @@ pub const SETBACK_G2_NET_TURNS_BACK: &str =
 /// Whether no patch has a control net whose rows or columns turn back: the predicate of
 /// `check_brep`'s `SmBSplineSurface` test #5
 /// ([`grid_has_non_monotonic_points_to_rounding`]), each patch open both ways.
-fn nets_never_turn_back(patches: &[BSplineSurface]) -> Result<bool> {
-    for patch in patches {
-        let net = patch.control_point_net()?;
-        if grid_has_non_monotonic_points_to_rounding(&net.points, net.v_count, false, false)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
+fn nets_never_turn_back(patches: &[BSplineSurface]) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
 /// `SmBlendSetback::Containment`: the most any patch of `fill` stands past a face out of the
 /// corner (positive: past it): out of the material for a convex corner (`convex`), into it
@@ -3226,37 +987,7 @@ fn nets_never_turn_back(patches: &[BSplineSurface]) -> Result<bool> {
 /// (`SM_ERR`) for a patch with a weight not positive or with more control points than a
 /// one-span net holds (beside a curved face also: of more than one span, with fewer control
 /// points than that net, or of degree below 2 across a face it lies on).
-pub fn containment(k: &Kernel, fill: &Fill, faces: &[Face], convex: bool, tol: f64) -> Result<f64> {
-    if fill.patches.is_empty() {
-        return Err(SolidError::invalid_input(
-            OP,
-            "SmBlendSetback: an empty fill",
-        ));
-    }
-    if faces.iter().any(Face::is_curved) {
-        return curved::containment_curved(fill, faces, convex);
-    }
-    let side = if convex { 1.0 } else { -1.0 };
-    let mut worst = f64::NEG_INFINITY;
-    for patch in &fill.patches {
-        let canonical = patch.canonical()?;
-        if canonical.weights.iter().any(|&w| !(w > 0.0)) {
-            return Err(fill_not_from_split()); // a patch with a weight not positive
-        }
-        let one_span = canonical.u_knots.len() == 2 && canonical.v_knots.len() == 2;
-        for face in faces {
-            let mut hull = f64::NEG_INFINITY;
-            for &pt in &canonical.control_points {
-                hull = smax(hull, side * (pt - face.point).dot(face.normal));
-            }
-            if hull > tol && one_span {
-                hull = plane_bound(k, &canonical, face, side, tol)?;
-            }
-            worst = smax(worst, hull);
-        }
-    }
-    Ok(worst)
-}
+pub fn containment(k: &Kernel, fill: &Fill, faces: &[Face], convex: bool, tol: f64) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// Not the fork's (owner, 2026-11-13): [`containment`] at a corner of any convexity mix, each
 /// round's convexity read from the fill (its setback patch's end section's middle on the
@@ -3272,89 +1003,11 @@ pub fn containment(k: &Kernel, fill: &Fill, faces: &[Face], convex: bool, tol: f
 /// As [`containment`]'s; [`CornerInput::FillNotFromSetbackSplit`] for a fill that is not the
 /// setback split's (`2n` patches of one span, its faces among those given),
 /// [`CornerStep::SetbackFacesMeetInNoPoint`] (`SM_ERR`) for faces that meet in no one point.
-pub fn containment_kept(k: &Kernel, fill: &Fill, faces: &[Face], tol: f64) -> Result<f64> {
-    let n = fill.round.len();
-    if n < 3
-        || fill.patches.len() != 2 * n
-        || fill.face.len() != n
-        || fill.face.iter().any(|&f| f >= faces.len())
-    {
-        return Err(fill_not_from_split());
-    }
-    let mut convex = Vec::new();
-    for m in 0..n {
-        let patch = el_ref(&fill.patches, m)?;
-        let face = el_ref(faces, el(&fill.face, m)?)?;
-        let middle = patch.evaluate_point(Point2::new(0.0, 0.5))?;
-        convex.push(face.distance(middle).0 < 0.0);
-    }
-    let first_convex = el(&convex, 0)?;
-    if convex.iter().all(|&c| c == first_convex) {
-        return containment(k, fill, faces, first_convex, tol);
-    }
-    if faces.iter().any(Face::is_curved) {
-        return Ok(f64::INFINITY);
-    }
-    let vertex = graph::faces_common_point(faces)
-        .ok_or_else(|| corner_step(CornerStep::SetbackFacesMeetInNoPoint))?;
-    let mut nets = Vec::new();
-    for patch in &fill.patches {
-        nets.push(net_of(patch)?);
-    }
-    let mut worst = f64::NEG_INFINITY;
-    for m in 0..n {
-        let face = el_ref(faces, el(&fill.face, m)?)?;
-        // the round before face m in the cycle (n >= 3)
-        let prev = if m == 0 { n - 1 } else { m - 1 };
-        let (before, after) = (el(&convex, prev)?, el(&convex, m)?);
-        if before == after {
-            let side = if after { 1.0 } else { -1.0 };
-            for patch in &fill.patches {
-                let canonical = patch.canonical()?;
-                let mut hull = f64::NEG_INFINITY;
-                for &pt in &canonical.control_points {
-                    hull = smax(hull, side * (pt - face.point).dot(face.normal));
-                }
-                if hull > tol {
-                    hull = plane_bound(k, &canonical, face, side, tol)?;
-                }
-                worst = smax(worst, hull);
-            }
-        } else if saddle::clear_of_kept_face(k, &nets, m, face, vertex, tol)? {
-            worst = smax(worst, 0.0);
-        } else {
-            return Ok(f64::INFINITY);
-        }
-    }
-    Ok(worst)
-}
+pub fn containment_kept(k: &Kernel, fill: &Fill, faces: &[Face], tol: f64) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// A one-span patch's homogeneous net (a stage failure for more than one span or a weight
 /// not positive).
-fn net_of(patch: &BSplineSurface) -> Result<Net> {
-    let canonical = patch.canonical()?;
-    if canonical.u_knots.len() != 2 || canonical.v_knots.len() != 2 {
-        return Err(fill_not_from_split());
-    }
-    let rational = canonical.weights.len() == canonical.control_points.len();
-    let mut pts = Vec::new();
-    for (i, &pt) in canonical.control_points.iter().enumerate() {
-        let w = if rational {
-            el(&canonical.weights, i)?
-        } else {
-            1.0
-        };
-        if !(w > 0.0) {
-            return Err(fill_not_from_split());
-        }
-        pts.push([pt.x * w, pt.y * w, pt.z * w, w]);
-    }
-    Ok(Net {
-        p: canonical.u_degree,
-        q: canonical.v_degree,
-        pts,
-    })
-}
+fn net_of(patch: &BSplineSurface) -> Result<Net> { panic!("not supported in this build (Molding)") }
 
 /// A certified bound of how far a one-span patch (`canonical`, weights positive) stands past
 /// the plane `face` on `side`, tighter than its control net's: the distance is `f / w`, `f`
@@ -3379,61 +1032,7 @@ fn plane_bound(
     face: &Face,
     side: f64,
     tol: f64,
-) -> Result<f64> {
-    let (p, q) = (canonical.u_degree, canonical.v_degree);
-    let rational = canonical.weights.len() == canonical.control_points.len();
-    let mut f = certify::t_make(p, q);
-    let mut w = certify::t_make(p, q);
-    let (mut most, mut w_min) = (0.0f64, f64::INFINITY);
-    for (i, &pt) in canonical.control_points.iter().enumerate() {
-        let wi = if rational {
-            el(&canonical.weights, i)?
-        } else {
-            1.0
-        };
-        let d = pt - face.point;
-        let terms = d.x.abs() * face.normal.x.abs()
-            + d.y.abs() * face.normal.y.abs()
-            + d.z.abs() * face.normal.z.abs();
-        most = smax(most, wi * terms);
-        w_min = smin(w_min, wi);
-        // more control points than a one-span net of degrees (p, q) holds: the caller's fill
-        // (a NURBS net built as given does not bound a knot's multiplicity by the degree)
-        *w.c.get_mut(i).ok_or_else(fill_not_from_split)? = wi;
-        *el_mut(&mut f.c, i)? = wi * side * d.dot(face.normal);
-    }
-    let ops = 8 + graph::GRAPH_DEPTH * (p + q);
-    let shrink = 1.0 - crate::nurbs::math::gamma(ops);
-    if !(w_min > 0.0 && shrink > 0.0) {
-        return Ok(f64::INFINITY);
-    }
-    let rounding = 3.0 * crate::nurbs::math::gamma(ops + 2) * most / (w_min * shrink);
-    let mut worst = f64::NEG_INFINITY;
-    let mut pieces = vec![(f, w, graph::GRAPH_DEPTH)];
-    while let Some((f, w, depth)) = pieces.pop() {
-        k.check_cancelled(OP)?;
-        let mut hull = f64::NEG_INFINITY;
-        for (&fi, &wi) in f.c.iter().zip(&w.c) {
-            if !(wi > 0.0) {
-                return Ok(f64::INFINITY);
-            }
-            hull = smax(hull, fi / wi);
-        }
-        if !(hull + rounding > tol) || depth == 0 {
-            worst = smax(worst, hull);
-            continue;
-        }
-        let (fa, fb) = certify::t_split(&f, 0)?;
-        let (wa, wb) = certify::t_split(&w, 0)?;
-        for (fh, wh) in [(&fb, &wb), (&fa, &wa)] {
-            let (f0, f1) = certify::t_split(fh, 1)?;
-            let (w0, w1) = certify::t_split(wh, 1)?;
-            pieces.push((f1, w1, depth - 1));
-            pieces.push((f0, w0, depth - 1));
-        }
-    }
-    Ok(worst + rounding)
-}
+) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 #[cfg(test)]
 mod tests {

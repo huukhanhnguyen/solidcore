@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The bend volume `SmBendVolume`: a map that wraps planes parallel to the neutral
 //! plane onto cylindrical shells about the bend axis, like bending sheet metal (the
 //! inverse of the unbend volume).
@@ -257,55 +260,7 @@ impl BendVolume {
         mid_dir: Vec3,
         bend_neutral_dist: f64,
         singularity_tol: f64,
-    ) -> Volume {
-        let mut bend = Self::from_members(bend_neutral_dist, singularity_tol);
-
-        // check input - dSingularityTol >= SM_ZONE_TOL_3D
-        if bend.singularity_tol < ZONE_TOL_3D {
-            bend.singularity_tol = ZONE_TOL_3D;
-        }
-
-        // check input - Positive Definite BendNeutralDistance
-        if bend_neutral_dist < bend.singularity_tol {
-            // do the best we can
-            bend.bend_neutral_dist = 1.0;
-        }
-
-        // unitize bend vectors
-        let (mut bend_axis, ok1) = unitize(axis);
-        let (mut bend_mid_dir, ok2) = unitize(mid_dir);
-
-        // check input - nonZero input vectors
-        if !ok1 || !ok2 {
-            // Upstream compares the failed statuses (SM_ERR_INVALID_INPUT) with SM_ERR,
-            // so only its last branch runs: a frame about the (repaired) axis.
-            if let Ok([x, y, _]) = bend_axis.make_unit_ortho_vectors(None) {
-                bend_axis = x;
-                bend_mid_dir = y;
-            }
-        }
-
-        // check input - bend vectors must be perpendicular to one another
-        if !bend_axis.is_perpendicular_to(bend_mid_dir, EFF_ZERO_DEG) {
-            if bend_axis.is_parallel_to(bend_mid_dir, EFF_ZERO_DEG) {
-                // Axis and StartDir don't span a plane - do the best we can
-                if let Ok([x, _, z]) = bend_mid_dir.make_unit_ortho_vectors(None) {
-                    bend_mid_dir = x;
-                    bend_axis = z;
-                }
-            } else {
-                bend_mid_dir = bend_axis.cross(bend_mid_dir.cross(bend_axis));
-                bend_mid_dir = unitize(bend_mid_dir).0;
-            }
-        }
-
-        // set BendBinormal perp to both BendAxis and BendMidDir
-        let bend_binormal = bend_axis.cross(bend_mid_dir);
-
-        // build BendCoordinates into m_pOrientMap
-        let orient = Transform::new(center, bend_mid_dir, bend_binormal, Some(bend_axis));
-        Volume::oriented(VolumeKind::Bend(bend), Some(orient))
-    }
+    ) -> Volume { panic!("not supported in this build (Molding)") }
 
     /// `m_dBendNeutralDist` (`GetBendNeutralDist`).
     #[must_use]
@@ -329,30 +284,12 @@ impl BendVolume {
     /// The member part of `operator==`: `SM_IS_ZERO` of the differences of the
     /// neutral distances and of the singularity tolerances.
     #[must_use]
-    pub fn members_eq(&self, other: &Self) -> bool {
-        let mut rtn = true;
-        rtn &= is_zero(self.bend_neutral_dist - other.bend_neutral_dist);
-        rtn &= is_zero(self.singularity_tol - other.singularity_tol);
-        rtn
-    }
+    pub fn members_eq(&self, other: &Self) -> bool { panic!("not supported in this build (Molding)") }
 
     /// The parameter domain: the half space `u >= singularity_tol` over the primary
     /// period `|v| <= pi d`, unbounded in `w` (`GetNaturalParamDomain`).
     #[must_use]
-    pub fn natural_param_domain(&self) -> Extent3d {
-        let min_y = -PI * self.bend_neutral_dist;
-        let max_y = -min_y;
-
-        // init output to positive definite u half-space
-        Extent3d::from_bounds(
-            self.singularity_tol,
-            min_y,
-            -INFINITE_PARAMETER,
-            INFINITE_PARAMETER,
-            max_y,
-            INFINITE_PARAMETER,
-        )
-    }
+    pub fn natural_param_domain(&self) -> Extent3d { panic!("not supported in this build (Molding)") }
 
     /// Out-space position and partial derivatives `0..=n` (`n <= 3`) of the parameter
     /// point, `D[u][v][w]` (`Evaluate`): the bend evaluated directly in the in-space
@@ -369,89 +306,7 @@ impl BendVolume {
         param_point: Point3,
         n: usize,
         opts: &EvalOptions,
-    ) -> Result<Vec<Vec3>> {
-        // check input - limit the number of derivatives
-        if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(
-                OP_EVAL,
-                "highest derivative above 3",
-            ));
-        }
-        // (a point with u < GetLegalMinU() is only reported upstream)
-        let n1 = n + 1;
-        let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
-
-        // locals
-        let du = param_point.x;
-        let dv = param_point.y;
-        let dw = param_point.z;
-        let cos = det::cos(dv / self.bend_neutral_dist);
-        let sin = det::sin(dv / self.bend_neutral_dist);
-        let mid = volume.bend_mid_dir();
-        let bin = volume.bend_binormal();
-        let axis = volume.bend_axis();
-
-        // init output array
-        let mut d = vec![Vec3::ZERO; eval_size(n)];
-        let mut put = |i: usize, v: Vec3| {
-            if let Some(slot) = d.get_mut(i) {
-                *slot = v;
-            }
-        };
-
-        // position
-        put(
-            0,
-            volume.bend_origin() + (du * cos) * mid + (du * sin) * bin + dw * axis,
-        );
-
-        // 1st derivs
-        if n >= 1 {
-            let di1 = 1.0 / self.bend_neutral_dist;
-            put(sv(1, 0, 0), cos * mid + sin * bin);
-            put(
-                sv(0, 1, 0),
-                (-du * di1 * sin) * mid + (du * di1 * cos) * bin,
-            );
-            put(sv(0, 0, 1), axis);
-
-            // NonZero 2nd derivs
-            if n >= 2 {
-                let di2 = di1 * di1;
-                put(sv(1, 1, 0), (-di1 * sin) * mid + (di1 * cos) * bin);
-                put(
-                    sv(0, 2, 0),
-                    (-du * di2 * cos) * mid + (-du * di2 * sin) * bin,
-                );
-
-                // NonZero 3rd derivs
-                if n >= 3 {
-                    let di3 = di2 * di1;
-                    put(sv(1, 2, 0), (-di2 * cos) * mid + (-di2 * sin) * bin);
-                    put(
-                        sv(0, 3, 0),
-                        (du * di3 * sin) * mid + (-du * di3 * cos) * bin,
-                    );
-                }
-            }
-        }
-
-        // Map OutSpace Point through concatenated NextMaps
-        match volume.next_map() {
-            Some(next) if opts.with_compounding => {
-                let position = d.first().copied().unwrap_or(Vec3::UNDEF);
-                // Map runs with compounding (its default)
-                let map_opts = EvalOptions {
-                    with_compounding: true,
-                    ..*opts
-                };
-                let next_derivs = next.map(position, n, &map_opts)?;
-                // Concatenate Evaluate(ParamPoint) = Next(Mid(ParamPoint))
-                concat_evals(n, &d, &next_derivs)
-            }
-            _ => Ok(d),
-        }
-    }
+    ) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
     /// Projection-space position and partial derivatives `0..=n` (`n <= 3`) of the
     /// parameter point, `D[u][v][w]`, without orientation or compounding
@@ -460,61 +315,7 @@ impl BendVolume {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] (`SM_ERR_INVALID_INPUT`) for `n > 3`.
-    pub fn evaluate_simple(&self, param_point: Point3, n: usize) -> Result<Vec<Vec3>> {
-        // check input - limit the number of derivatives
-        if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(
-                OP_EVAL_SIMPLE,
-                "highest derivative above 3",
-            ));
-        }
-        let n1 = n + 1;
-        let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
-
-        // locals
-        let du = param_point.x;
-        let dv = param_point.y;
-        let dw = param_point.z;
-        let cos = det::cos(dv / self.bend_neutral_dist);
-        let sin = det::sin(dv / self.bend_neutral_dist);
-
-        // init output array
-        let mut d = vec![Vec3::ZERO; eval_size(n)];
-        let mut put = |i: usize, v: Vec3| {
-            if let Some(slot) = d.get_mut(i) {
-                *slot = v;
-            }
-        };
-
-        // position
-        put(0, Vec3::new(du * cos, du * sin, dw));
-
-        // 1st derivs
-        if n >= 1 {
-            let di1 = 1.0 / self.bend_neutral_dist;
-            put(sv(1, 0, 0), Vec3::new(cos, sin, 0.0));
-            put(sv(0, 1, 0), Vec3::new(-du * di1 * sin, du * di1 * cos, 0.0));
-            put(sv(0, 0, 1), Vec3::new(0.0, 0.0, 1.0));
-
-            // 2nd derivs (Duu, Duw, Dvw, Dww are zero)
-            if n >= 2 {
-                let di2 = di1 * di1;
-                put(sv(1, 1, 0), Vec3::new(-di1 * sin, di1 * cos, 0.0));
-                put(
-                    sv(0, 2, 0),
-                    Vec3::new(-du * di2 * cos, -du * di2 * sin, 0.0),
-                );
-
-                // 3rd derivs (all but Duvv and Dvvv are zero)
-                if n >= 3 {
-                    let di3 = di2 * di1;
-                    put(sv(1, 2, 0), Vec3::new(-di2 * cos, -di2 * sin, 0.0));
-                    put(sv(0, 3, 0), Vec3::new(du * di3 * sin, -du * di3 * cos, 0.0));
-                }
-            }
-        }
-        Ok(d)
-    }
+    pub fn evaluate_simple(&self, param_point: Point3, n: usize) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
     /// The projection-space boxes containing the image of `param_box`
     /// (`EvaluateBoundingBoxSimple`), written into the requested outputs: the
@@ -537,213 +338,7 @@ impl BendVolume {
         param_box: &Extent3d,
         proj_box: Option<&mut Extent3d>,
         proj_pseudo_box: Option<&mut PseudoBox>,
-    ) {
-        // no work - no output
-        if proj_box.is_none() && proj_pseudo_box.is_none() {
-            return;
-        }
-        // (a box reaching u < GetLegalMinU() is only reported upstream)
-
-        // locals
-        let v_min = param_box.v_min();
-        let v_max = param_box.v_max();
-        let theta_min = v_min / self.bend_neutral_dist;
-        let theta_max = v_max / self.bend_neutral_dist;
-        let cos_theta_min = det::cos(theta_min);
-        let sin_theta_min = det::sin(theta_min);
-        let cos_theta_max = det::cos(theta_max);
-        let sin_theta_max = det::sin(theta_max);
-        let u_min = param_box.u_min();
-        let u_max = param_box.u_max();
-        let half_pi = PI / 2.0;
-
-        // when asked build ProjectSpace BBox
-        if let Some(b) = proj_box {
-            let (x_min, x_max, y_min, y_max);
-            if u_max == INFINITE_PARAMETER {
-                // dXMax - infinite when ParamBox maps above the X = 0 plane
-                x_max = if is_contained(theta_max, -half_pi, half_pi)
-                    || is_contained(theta_min, -half_pi, half_pi)
-                    || (theta_min < -half_pi && theta_max > half_pi)
-                {
-                    INFINITE_PARAMETER
-                } else {
-                    // set Max X from Min Radius Corner Values
-                    max2(cos_theta_min, cos_theta_max) * u_min
-                };
-
-                // dXMin - negative infinite when ParamBox maps below the X = 0 plane
-                x_min = if is_contained(theta_min, -half_pi, -PI)
-                    || is_contained(theta_min, half_pi, PI)
-                    || is_contained(theta_max, -half_pi, -PI)
-                    || is_contained(theta_max, half_pi, PI)
-                {
-                    -INFINITE_PARAMETER
-                } else {
-                    // set Min X from min Radius Corner Values
-                    min2(cos_theta_min, cos_theta_max) * u_min
-                };
-
-                // dYMax - infinite when Param Box maps above the Y = 0 plane
-                y_max = if theta_min >= 0.0 || theta_max > 0.0 {
-                    INFINITE_PARAMETER
-                } else {
-                    // WR-59: the sines of the end angles at minimum radius (upstream
-                    // uses the cosines here)
-                    max2(sin_theta_min, sin_theta_max) * u_min
-                };
-
-                // dYMin - negative infinite when paramBox maps below the Y = 0 plane
-                y_min = if theta_min < 0.0 || theta_max <= 0.0 {
-                    -INFINITE_PARAMETER
-                } else {
-                    // dYMin is taken from the min radius corner points
-                    min2(sin_theta_min, sin_theta_max) * u_min
-                };
-            } else {
-                // X interval is defined by corner points and the Theta = 0 map point
-                let corners_x = [
-                    cos_theta_min * u_min,
-                    cos_theta_min * u_max,
-                    cos_theta_max * u_min,
-                    cos_theta_max * u_max,
-                ];
-                let [a, b2, c, d] = corners_x;
-                if is_contained(0.0, theta_min, theta_max) {
-                    // Theta = 0.0 is within the ParamBox domain
-                    x_max = u_max;
-                    x_min = min4(a, b2, c, d);
-                } else {
-                    // X Min and Max are the min and max values of the 4 mapped corners
-                    x_min = min4(a, b2, c, d);
-                    x_max = max4(a, b2, c, d);
-                }
-
-                // Y interval is defined by the corner points and the Theta = Pi/2
-                // and - Pi/2 points
-                let [a, b2, c, d] = [
-                    sin_theta_min * u_min,
-                    sin_theta_min * u_max,
-                    sin_theta_max * u_min,
-                    sin_theta_max * u_max,
-                ];
-                let up = is_contained(half_pi, theta_min, theta_max);
-                let down = is_contained(-half_pi, theta_min, theta_max);
-                if up && down {
-                    y_max = u_max;
-                    y_min = -u_max;
-                } else if up {
-                    y_max = u_max;
-                    y_min = min4(a, b2, c, d);
-                } else if down {
-                    y_max = max4(a, b2, c, d);
-                    y_min = -u_max;
-                } else {
-                    // the corners define the box
-                    y_max = max4(a, b2, c, d);
-                    y_min = min4(a, b2, c, d);
-                }
-            }
-
-            // set the output (status ignored upstream: an inverted box is not set)
-            let _ = b.set_min_max_coords(
-                x_min,
-                y_min,
-                param_box.w_min(),
-                x_max,
-                y_max,
-                param_box.w_max(),
-            );
-        }
-
-        // when asked - build a ProjPseudoBox oriented about the center of the mapped
-        // ParamBox
-        if let Some(pb) = proj_pseudo_box {
-            if !param_box.has_negative_volume()
-                && self.bend_neutral_dist != 0.0
-                && self.bend_neutral_dist.is_finite()
-            {
-                let v_unbounded = is_infinite_param(v_min) || is_infinite_param(v_max);
-                let v_mid = if v_unbounded {
-                    0.0
-                } else {
-                    v_min + (v_max - v_min) / 2.0
-                };
-                let raw_theta_mid = v_mid / self.bend_neutral_dist;
-                let theta_mid = if raw_theta_mid.is_finite() {
-                    raw_theta_mid
-                } else {
-                    0.0
-                };
-                let cos_theta_mid = det::cos(theta_mid);
-                let sin_theta_mid = det::sin(theta_mid);
-
-                let (cos_min, sin_max) = if v_unbounded {
-                    (-1.0, 1.0)
-                } else {
-                    let half_angle =
-                        max2((theta_min - theta_mid).abs(), (theta_max - theta_mid).abs());
-                    let c_min = if half_angle < PI {
-                        det::cos(half_angle)
-                    } else {
-                        -1.0
-                    };
-                    let s_max = if half_angle < half_pi {
-                        det::sin(half_angle)
-                    } else {
-                        1.0
-                    };
-                    (c_min, s_max)
-                };
-
-                let u_min_neg_inf = is_infinite_param(u_min) && u_min < 0.0;
-                let u_max_pos_inf = is_infinite_param(u_max) && u_max > 0.0;
-                let unbounded_y_max = if sin_max > 0.0 {
-                    INFINITE_PARAMETER
-                } else {
-                    0.0
-                };
-                let (x_min, x_max, y_max) = match (u_min_neg_inf, u_max_pos_inf) {
-                    (false, false) => (
-                        min4(cos_min * u_min, cos_min * u_max, u_min, u_max),
-                        max4(cos_min * u_min, cos_min * u_max, u_min, u_max),
-                        sin_max * max2(u_min.abs(), u_max.abs()),
-                    ),
-                    (false, true) => (
-                        if cos_min < 0.0 {
-                            -INFINITE_PARAMETER
-                        } else {
-                            min2(cos_min * u_min, u_min)
-                        },
-                        INFINITE_PARAMETER,
-                        unbounded_y_max,
-                    ),
-                    (true, false) => (
-                        -INFINITE_PARAMETER,
-                        if cos_min < 0.0 {
-                            INFINITE_PARAMETER
-                        } else {
-                            max2(cos_min * u_max, u_max)
-                        },
-                        unbounded_y_max,
-                    ),
-                    (true, true) => (-INFINITE_PARAMETER, INFINITE_PARAMETER, unbounded_y_max),
-                };
-                let y_min = -y_max;
-
-                let pseudo_x = Vec3::new(cos_theta_mid, sin_theta_mid, 0.0);
-                let pseudo_y = Vec3::new(-sin_theta_mid, cos_theta_mid, 0.0);
-                let pseudo_z = Vec3::new(0.0, 0.0, 1.0);
-
-                let ivl_x = Extent1d::from_min_max(x_min, x_max);
-                let ivl_y = Extent1d::from_min_max(y_min, y_max);
-                let ivl_z = Extent1d::from_min_max(param_box.w_min(), param_box.w_max());
-
-                let _ = pb.set_basis(pseudo_x, pseudo_y, pseudo_z);
-                pb.set_intervals(ivl_x, ivl_y, ivl_z);
-            }
-        }
-    }
+    ) { panic!("not supported in this build (Molding)") }
 
     /// Trims `param_box` to the natural domain into `trim_box`
     /// (`TrimParamBoundingBoxSimple`): `u` to `u >= singularity_tol` and `v` to the
@@ -765,89 +360,7 @@ impl BendVolume {
         &self,
         param_box: &Extent3d,
         trim_box: &mut Extent3d,
-    ) -> Result<()> {
-        let mut u_min = param_box.u_min();
-        let mut v_min = param_box.v_min();
-        let w_min = param_box.w_min();
-        let u_max = param_box.u_max();
-        let mut v_max = param_box.v_max();
-        let w_max = param_box.w_max();
-
-        let has_nan = u_min.is_nan()
-            || u_max.is_nan()
-            || v_min.is_nan()
-            || v_max.is_nan()
-            || w_min.is_nan()
-            || w_max.is_nan()
-            || self.bend_neutral_dist.is_nan()
-            || self.singularity_tol.is_nan();
-        let degenerate_inf_v = v_min == v_max && !v_min.is_finite();
-        let malformed = has_nan || degenerate_inf_v || param_box.has_negative_volume();
-        if malformed || u_max < self.singularity_tol {
-            trim_box.init();
-            return Err(SolidError::surface(
-                OP_TRIM,
-                if malformed {
-                    SurfaceFailure::BendBoxMalformed
-                } else {
-                    SurfaceFailure::BoxOutsideBendHalfSpace {
-                        u_max,
-                        limit: self.singularity_tol,
-                    }
-                },
-            ));
-        }
-        if u_min < self.singularity_tol {
-            u_min = self.singularity_tol;
-        }
-
-        let half_period = (self.bend_neutral_dist * PI).abs();
-        if half_period == 0.0 {
-            if v_max < -EFF_ZERO || v_min > EFF_ZERO {
-                trim_box.init();
-                return Err(SolidError::surface(
-                    OP_TRIM,
-                    SurfaceFailure::BoxOutsideZeroPeriod { v_min, v_max },
-                ));
-            }
-            v_min = 0.0;
-            v_max = 0.0;
-        } else {
-            let period_min = -half_period;
-            let period_max = half_period;
-            let period = 2.0 * half_period;
-            if period.is_finite() {
-                if is_infinite_param(v_min)
-                    || is_infinite_param(v_max)
-                    || !v_min.is_finite()
-                    || !v_max.is_finite()
-                    || (v_max - v_min) >= period
-                {
-                    v_min = period_min;
-                    v_max = period_max;
-                } else if v_min < period_min || v_max > period_max {
-                    let half_span = (v_max - v_min) / 2.0;
-                    let wrapped_mid = clamp_to_period(v_min + half_span, period_min, period_max);
-                    let shifted_min = wrapped_mid - half_span;
-                    let shifted_max = wrapped_mid + half_span;
-                    if shifted_min >= period_min - EFF_ZERO && shifted_max <= period_max + EFF_ZERO
-                    {
-                        v_min = max2(shifted_min, period_min);
-                        v_max = min2(shifted_max, period_max);
-                        if v_min > v_max {
-                            v_min = v_max;
-                        }
-                    } else {
-                        v_min = period_min;
-                        v_max = period_max;
-                    }
-                }
-            }
-        }
-
-        let _ = trim_box.set_min_max_coords(u_min, v_min, w_min, u_max, v_max, w_max);
-        Ok(())
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// The exact inverse `(r, d atan2(y, x), z)` of `proj_point` (`theta = 0` within
     /// `GetLegalMinU()` of the axis) as the guesses of the Newton solvers, two
@@ -855,37 +368,11 @@ impl BendVolume {
     /// `false` (upstream `SM_ERR`, guesses still written) within `GetLegalMinU()` of
     /// the axis.
     #[must_use]
-    pub fn inv_evaluate_guess_point_simple(&self, proj_point: Point3) -> (Vec<Point3>, bool) {
-        let (sols, r) = self.inverse(proj_point);
-        // return value (SM_ERR within the singularity)
-        let in_singularity = r < self.legal_min_u();
-        (sols, !in_singularity)
-    }
+    pub fn inv_evaluate_guess_point_simple(&self, proj_point: Point3) -> (Vec<Point3>, bool) { panic!("not supported in this build (Molding)") }
 
     /// The exact inverse of `proj_point`: one parameter point, two on the seam
     /// (`theta = +-pi`, the second with `-v`), and the radius.
-    fn inverse(&self, proj_point: Point3) -> (Vec<Point3>, f64) {
-        // compute the inverse mapping
-        let r = (proj_point.x * proj_point.x + proj_point.y * proj_point.y).sqrt();
-        // for points within the singularity set dTheta = 0.0 - otherwise
-        // dTheta = ATan(y,x)
-        let theta = if r < self.legal_min_u() {
-            0.0
-        } else {
-            det::atan2(proj_point.y, proj_point.x)
-        };
-        let d = self.bend_neutral_dist;
-
-        // remember 2 solutions for seams
-        let on_seam = is_zero(theta - PI) || is_zero(theta + PI);
-
-        let mut points = vec![Vec3::new(r, d * theta, proj_point.z)];
-        // when on the seam - add 2nd solution
-        if on_seam {
-            points.push(Vec3::new(r, d * -theta, proj_point.z));
-        }
-        (points, r)
-    }
+    fn inverse(&self, proj_point: Point3) -> (Vec<Point3>, f64) { panic!("not supported in this build (Molding)") }
 
     /// Solves for the parameter point mapping to `proj_point`
     /// (`GlobalPointSolveSimple`): `solutions` becomes the exact inverse (two
@@ -896,21 +383,7 @@ impl BendVolume {
         proj_point: Point3,
         solutions: &mut SolutionArray<O>,
         this: O,
-    ) -> bool {
-        // inverted ParamPoint (the seam's 2nd solution negates the inverted v)
-        let (points, _) = self.inverse(proj_point);
-
-        // init output
-        solutions.set_size(points.len());
-
-        // set output
-        for (ii, p) in points.into_iter().enumerate() {
-            if let Some(sol) = solutions.get_mut(ii) {
-                Self::fill_solution(sol, p, this);
-            }
-        }
-        true
-    }
+    ) -> bool { panic!("not supported in this build (Molding)") }
 
     /// Solves for the parameter point mapping to `proj_point`
     /// (`LocalPointSolveSimple`): [`BendVolume::global_point_solve_simple`]; on the
@@ -922,43 +395,11 @@ impl BendVolume {
         guess: Point3,
         solution: &mut Solution<O>,
         this: O,
-    ) -> bool {
-        let mut solutions = SolutionArray::new();
-
-        // pass the call along
-        let found = self.global_point_solve_simple(proj_point, &mut solutions, this);
-        let point_of = |s: &Solution<O>| {
-            Vec3::new(
-                s.start.parameters[0],
-                s.start.parameters[1],
-                s.start.parameters[2],
-            )
-        };
-        match (solutions.get(0), solutions.get(1)) {
-            (Some(s0), None) => *solution = *s0,
-            (Some(s0), Some(s1)) => {
-                // on a seam - return solution closest to ParamGuessPoint
-                let dist_sq0 = point_of(s0).distance_squared(guess);
-                let dist_sq1 = point_of(s1).distance_squared(guess);
-                *solution = if dist_sq0 < dist_sq1 { *s0 } else { *s1 };
-            }
-            _ => {}
-        }
-        found
-    }
+    ) -> bool { panic!("not supported in this build (Molding)") }
 
     /// Sets `solution` to the single-value solution at the parameter point `p` of
     /// object `this`.
-    fn fill_solution<O: SolutionObject>(solution: &mut Solution<O>, p: Point3, this: O) {
-        solution.solution_type = SolutionType::SingleValue;
-        solution.num_variables = 3;
-        solution.start.solution_value = 0.0;
-        solution.start.parameters[0] = p.x;
-        solution.start.parameters[1] = p.y;
-        solution.start.parameters[2] = p.z;
-        solution.num_objects = 1;
-        solution.objects[0] = Some(this);
-    }
+    fn fill_solution<O: SolutionObject>(solution: &mut Solution<O>, p: Point3, this: O) { panic!("not supported in this build (Molding)") }
 
     /// The bend's parameter space is bounded (the half space `u > 0` and one period)
     /// (`IsBoundedSimple`).
@@ -971,23 +412,12 @@ impl BendVolume {
     /// `[-pi, pi]` (within the scaled zero) and `u > GetLegalMinU()`
     /// (`IsPointInParamDomainSimple`).
     #[must_use]
-    pub fn is_point_in_param_domain_simple(&self, param_point: Point3) -> bool {
-        // Only ParamPoints in the positive half-space, u>0, and in the
-        // PrimaryPeriod are within the SmBendVolume's Natural ParamSpace domain.
-        let theta_rad = param_point.y / self.bend_neutral_dist;
-        let in_primary_period = is_contained(theta_rad, -PI, PI);
-        let in_half_space = param_point.x > self.legal_min_u();
-        in_primary_period && in_half_space
-    }
+    pub fn is_point_in_param_domain_simple(&self, param_point: Point3) -> bool { panic!("not supported in this build (Molding)") }
 
     /// Whether the parameter segment is in the domain: both end points are (the
     /// domain is convex) (`IsLineInParamDomainSimple`).
     #[must_use]
-    pub fn is_line_in_param_domain_simple(&self, start: Point3, end: Point3) -> bool {
-        let mut rtn = self.is_point_in_param_domain_simple(start);
-        rtn &= self.is_point_in_param_domain_simple(end);
-        rtn
-    }
+    pub fn is_line_in_param_domain_simple(&self, start: Point3, end: Point3) -> bool { panic!("not supported in this build (Molding)") }
 
     /// Whether the parameter curve is on the domain side of the three bounding
     /// planes `u = singularity_tol`, `v = +-pi d` (`IsCurveInParamDomainSimple`).
@@ -996,22 +426,7 @@ impl BendVolume {
     ///
     /// [`SolidError::Unported`] from the curve's plane classification
     /// ([`Curve::is_on_positive_side_of_planes`]).
-    pub fn is_curve_in_param_domain_simple(&self, k: &Kernel, param_curve: &Curve) -> Result<bool> {
-        // load the 3 domain bounding planes with normals pointing into the allowed
-        // 1/2 space (any 2Pi*d interval is legal - this one is centered on V=0)
-        let plane_points = [
-            Vec3::new(self.singularity_tol, 0.0, 0.0),
-            Vec3::new(0.0, PI * self.bend_neutral_dist, 0.0),
-            Vec3::new(0.0, -PI * self.bend_neutral_dist, 0.0),
-        ];
-        let plane_normals = [
-            Vec3::new(1.0, 0.0, 0.0),
-            Vec3::new(0.0, -1.0, 0.0),
-            Vec3::new(0.0, 1.0, 0.0),
-        ];
-        // is curve coincident, touching, or on positive side of all bounding planes
-        param_curve.is_on_positive_side_of_planes(k, &plane_points, &plane_normals)
-    }
+    pub fn is_curve_in_param_domain_simple(&self, k: &Kernel, param_curve: &Curve) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
     /// `MakeExactBSpline1stOutSurface`: the exact first out-space image of `input`
     /// (from in-space when `in_space`, else from parameter space) through the bend
@@ -1031,240 +446,7 @@ impl BendVolume {
         volume: &Volume,
         in_space: bool,
         input: &Surface,
-    ) -> Result<Option<Surface>> {
-        // locals: ParamSpace and InSpace Bend orientations - Bend's Neutral plane is perp
-        // to the Bend's MidDirection
-        let (param_origin, bend_origin) = (Vec3::ZERO, volume.bend_origin());
-        let (param_mid_dir, bend_mid_dir) = (Vec3::X, volume.bend_mid_dir());
-        let (param_axis, bend_axis) = (Vec3::Z, volume.bend_axis());
-        let (param_binormal, bend_binormal) = (Vec3::Y, volume.bend_binormal());
-        let bend_neutral_dist = self.bend_neutral_dist();
-
-        // locals: making InputSpace either ParamSpace or InSpace
-        let (input_origin, input_mid_dir, input_axis) = if in_space {
-            (bend_origin, bend_mid_dir, bend_axis)
-        } else {
-            (param_origin, param_mid_dir, param_axis)
-        };
-        let _ = param_binormal;
-
-        // locals
-        let mut input_pt = Vec3::UNDEF;
-        let mut out_space_pt = Vec3::UNDEF;
-
-        let approx_tol = approx_tol_3d(k, SmallTopoType::NormalSize);
-        let domain = input.natural_uv_domain_with_nurb(k)?;
-        let ivl_u = domain.u_interval();
-        let ivl_v = domain.v_interval();
-
-        // note: for Bend mapping Bend principle axes happen to be the same in InSpace and
-        // OutSpace
-        let mut axis_plane_sum = 0.0;
-        let mut mid_plane_sum = 0.0;
-        let mut binormal_plane_sum = 0.0;
-        let mut axis_plane_range = Extent1d::new();
-        let mut mid_dir_plane_range = Extent1d::new();
-        let mut binormal_plane_range = Extent1d::new();
-        let mut const_axis_plane = false;
-        let mut const_mid_dir_plane = false;
-        let mut const_binormal_plane = false;
-        let mut out_space_bbox = PseudoBox::from_basis_intervals(
-            [bend_mid_dir, bend_binormal, bend_axis],
-            [mid_dir_plane_range, binormal_plane_range, axis_plane_range],
-        );
-
-        // See if the InputSurface is perpendicular to any of the Bend principle axes
-        // (parallel to any Bend principle planes)
-        for ii in 0..=SMP_SIZE {
-            let u = ivl_u.evaluate(f64::from(ii) / f64::from(SMP_SIZE));
-            for jj in 0..=SMP_SIZE {
-                let uv = Point2::new(u, ivl_v.evaluate(f64::from(jj) / f64::from(SMP_SIZE)));
-
-                // Surface sample (status ignored)
-                if let Some(p) = ignored(input.evaluate_point(k, uv))? {
-                    input_pt = p;
-                }
-                let input_vec = input_pt - input_origin;
-
-                // save OutSpace Extents of the corner points
-                if (ii == 0 || ii == SMP_SIZE) && (jj == 0 || jj == SMP_SIZE) {
-                    // without compounding (status ignored)
-                    let mapped = if in_space {
-                        volume.map_point(input_pt, false)
-                    } else {
-                        volume.evaluate_point(input_pt, false)
-                    };
-                    if let Some(p) = ignored(mapped)? {
-                        out_space_pt = p;
-                    }
-                    out_space_bbox.add_point(out_space_pt - bend_origin);
-                }
-
-                // no work - sample point not within bend domain
-                let is_in = if in_space {
-                    volume.is_point_in_in_space_domain(input_pt, true)?.0
-                } else {
-                    volume.is_point_in_param_domain(input_pt, true)?
-                };
-                if !is_in {
-                    return Ok(None);
-                }
-
-                // distances to the planes through the origin perpendicular to the axes
-                let mid_plane = bend_mid_dir.dot(input_vec);
-                let binormal_plane = bend_binormal.dot(input_vec);
-                let axis_plane = bend_axis.dot(input_vec);
-
-                // accumulate the ranges
-                mid_dir_plane_range.add_value(mid_plane);
-                axis_plane_range.add_value(axis_plane);
-                binormal_plane_range.add_value(binormal_plane);
-
-                // accumulate the sums of plane distances
-                axis_plane_sum += axis_plane;
-                mid_plane_sum += mid_plane;
-                binormal_plane_sum += binormal_plane;
-
-                // remember when the surface is a constant distance from a bend plane
-                const_axis_plane = axis_plane_range.length() < approx_tol;
-                const_mid_dir_plane = mid_dir_plane_range.length() < approx_tol;
-                const_binormal_plane = binormal_plane_range.length() < approx_tol;
-
-                // no work - Surface not const distance from at least one plane
-                if u8::from(const_axis_plane)
-                    + u8::from(const_mid_dir_plane)
-                    + u8::from(const_binormal_plane)
-                    < 1
-                {
-                    return Ok(None);
-                }
-            }
-        }
-
-        // find the current input surface normal - it's a plane so sample it once anywhere
-        // (status ignored)
-        let mid_uv = Point2::new(ivl_u.evaluate(0.5), ivl_v.evaluate(0.5));
-        let input_surface_normal =
-            ignored(input.evaluate_normal(k, mid_uv, Side::Left, Side::Left))?
-                .unwrap_or(Vec3::UNDEF);
-        let samples = f64::from(SMP_SIZE) + 1.0;
-        let mut new_surface = None;
-
-        // surfaces perpendicular to the BendAxis map to planes with the same orientation
-        // perpendicular to the BendAxis
-        if const_axis_plane {
-            let origin = bend_origin + axis_plane_sum / samples / samples * bend_axis;
-            let uv_scale = Vec2::new(1.0, 1.0);
-
-            // check orientation of surface against the Input BendAxis axis
-            let positive = input_surface_normal.dot(input_axis) > 0.0;
-
-            // UVDomain = BBox3d U (BendMidDir) and V (BendBiNormal) extents
-            let [box_u, box_v, _] = *out_space_bbox.intervals();
-            let mut uv_domain =
-                Extent2d::from_bounds(box_u.min(), box_v.min(), box_u.max(), box_v.max());
-
-            // bump BBox for maximums not in the corners (statuses ignored)
-            let ang_range_rad = Extent1d::from_min_max(
-                binormal_plane_range.min() / bend_neutral_dist,
-                binormal_plane_range.max() / bend_neutral_dist,
-            );
-            let mid_max = mid_dir_plane_range.max();
-            if ang_range_rad.contains_value(-PI, EFF_ZERO_DEG) {
-                let _ = uv_domain.set_u_min(-mid_max);
-            }
-            if ang_range_rad.contains_value(-PI / 2.0, EFF_ZERO_DEG) {
-                let _ = uv_domain.set_v_min(-mid_max);
-            }
-            if ang_range_rad.contains_value(0.0, EFF_ZERO_DEG) {
-                let _ = uv_domain.set_u_max(mid_max);
-            }
-            if ang_range_rad.contains_value(PI / 2.0, EFF_ZERO_DEG) {
-                let _ = uv_domain.set_v_max(mid_max);
-            }
-            if ang_range_rad.contains_value(PI, EFF_ZERO_DEG) {
-                let _ = uv_domain.set_u_min(-mid_max);
-            }
-
-            // Create Plane with SrfNormal = input surface normal
-            let (x_vector, y_vector) = if positive {
-                (bend_mid_dir, bend_binormal)
-            } else {
-                uv_domain.transpose();
-                (bend_binormal, bend_mid_dir)
-            };
-
-            // create new plane - positive orientation:[SrfNormal = BendMidDir X BendBinormal]
-            new_surface = Some(Surface::from(Plane::new(
-                origin, x_vector, y_vector, uv_scale, &uv_domain,
-            )));
-        }
-
-        // surfaces perpendicular to the MidDir plane map to BendAxis centered cylinders
-        if const_mid_dir_plane {
-            let radius = mid_plane_sum / samples / samples;
-            let axis_length = axis_plane_range.length();
-            let start_angle_deg = rad_to_deg(binormal_plane_range.min() / bend_neutral_dist);
-            let stop_angle_deg = rad_to_deg(binormal_plane_range.max() / bend_neutral_dist);
-
-            // check orientation of surface against the Input BendMidDir axis
-            let positive = input_surface_normal.dot(input_mid_dir) > 0.0;
-
-            // FALSE = outward pointing SrfNormals, TRUE = inward pointing SrfNormals
-            let inside_out = !positive;
-
-            new_surface = Some(Surface::from(Cone::new_cylinder_bounded(
-                bend_origin,
-                bend_mid_dir,
-                bend_binormal,
-                radius,
-                start_angle_deg,
-                stop_angle_deg,
-                axis_length,
-                false,
-                inside_out,
-                false,
-            )));
-        }
-
-        // surfaces perpendicular to the Binormal Axis map to planes containing the
-        // BendAxis (radiating out)
-        if const_binormal_plane {
-            let ang_rad = (binormal_plane_sum / samples / samples) / bend_neutral_dist;
-            let mut x_vector = bend_axis;
-            let mut y_vector = det::cos(ang_rad) * bend_mid_dir + det::sin(ang_rad) * bend_binormal;
-
-            let uv_scale = Vec2::new(1.0, 1.0);
-            let mut uv_domain = Extent2d::from_bounds(
-                axis_plane_range.min(),
-                mid_dir_plane_range.min(),
-                axis_plane_range.max(),
-                mid_dir_plane_range.max(),
-            );
-
-            // check orientation of surface against the Input BendBinormal axis
-            let positive = input_surface_normal.dot(bend_binormal) > 0.0;
-
-            // Create Plane with SrfNormal = input surface normal
-            if !positive {
-                x_vector = y_vector;
-                y_vector = bend_axis;
-                uv_domain.transpose();
-            }
-
-            // create new plane - positive orientation:[SrfNormal = sBendAxis X sYVector]
-            new_surface = Some(Surface::from(Plane::new(
-                bend_origin,
-                x_vector,
-                y_vector,
-                uv_scale,
-                &uv_domain,
-            )));
-        }
-
-        // all done
-        Ok(new_surface)
-    }
+    ) -> Result<Option<Surface>> { panic!("not supported in this build (Molding)") }
 
     /// `MakeExactBSpline1stOutCurve`: the exact first out-space image of `input` (from
     /// in-space when `in_space`, else from parameter space) through the bend `volume`
@@ -1283,184 +465,7 @@ impl BendVolume {
         volume: &Volume,
         in_space: bool,
         input: &Curve,
-    ) -> Result<Option<Curve>> {
-        // locals: ParamSpace and InSpace Bend orientations - Bend's Neutral plane is perp
-        // to the Bend's MidDirection
-        let (param_origin, bend_origin) = (Vec3::ZERO, volume.bend_origin());
-        let (param_mid_dir, bend_mid_dir) = (Vec3::X, volume.bend_mid_dir());
-        let (param_axis, bend_axis) = (Vec3::Z, volume.bend_axis());
-        let (param_binormal, bend_binormal) = (Vec3::Y, volume.bend_binormal());
-
-        // locals: making InputSpace either ParamSpace or InSpace
-        let (input_origin, input_mid_dir, input_axis, input_binormal) = if in_space {
-            (bend_origin, bend_mid_dir, bend_axis, bend_binormal)
-        } else {
-            (param_origin, param_mid_dir, param_axis, param_binormal)
-        };
-
-        // locals
-        let mut input_first = Vec3::UNDEF;
-        let mut input_last = Vec3::UNDEF;
-        let mut out_space_first = Vec3::UNDEF;
-        let mut out_space_last = Vec3::UNDEF;
-
-        let approx_tol = approx_tol_3d(k, SmallTopoType::NormalSize);
-        let ivl = input.natural_interval();
-        let mut input_pt = Vec3::UNDEF;
-        let mut on_axis_pt = Vec3::UNDEF;
-
-        let mut axis_plane_range = Extent1d::new();
-        let mut mid_dir_plane_range = Extent1d::new();
-        let mut binormal_plane_range = Extent1d::new();
-        let mut const_axis_plane = false;
-        let mut const_mid_dir_plane = false;
-        let mut const_binormal_plane = false;
-
-        // See if the InputCurve is linear and parallel to one of the BendAxes (parallel
-        // to two BendPlanes)
-        for ii in 0..=CRV_SMP_SIZE {
-            let smp_u = ivl.evaluate(f64::from(ii) / f64::from(CRV_SMP_SIZE));
-
-            // Curve sample (status ignored)
-            if let Some(p) = ignored(input.evaluate_point(k, smp_u))? {
-                input_pt = p;
-            }
-
-            // no work - sample point not within bend domain
-            let is_in = if in_space {
-                volume.is_point_in_in_space_domain(input_pt, true)?.0
-            } else {
-                volume.is_point_in_param_domain(input_pt, true)?
-            };
-            if !is_in {
-                return Ok(None);
-            }
-
-            // save 1st and last sample pts and pick a point on Axis near line to keep
-            // vector sizes small
-            if ii == 0 {
-                input_first = input_pt;
-                let to_orig_vec = input_pt - input_origin;
-                on_axis_pt = input_origin + input_axis.dot(to_orig_vec) * input_axis;
-            } else if ii == CRV_SMP_SIZE {
-                input_last = input_pt;
-            }
-
-            // Input vec from SamplePt to OnAxisPt
-            let on_axis_vec = input_pt - on_axis_pt;
-
-            // InputSpace distances to planes perp to Bend axes
-            let axis_plane = input_axis.dot(on_axis_vec);
-            let mid_dir_plane = input_mid_dir.dot(on_axis_vec);
-            let binormal_plane = input_binormal.dot(on_axis_vec);
-
-            // accumulate the range of Plane distances
-            axis_plane_range.add_value(axis_plane);
-            mid_dir_plane_range.add_value(mid_dir_plane);
-            binormal_plane_range.add_value(binormal_plane);
-
-            // remember when curve is const dist from bend plane
-            const_axis_plane = axis_plane_range.length() < approx_tol;
-            const_mid_dir_plane = mid_dir_plane_range.length() < approx_tol;
-            const_binormal_plane = binormal_plane_range.length() < approx_tol;
-
-            // no work - curve not const distance from at least two planes
-            if u8::from(const_axis_plane)
-                + u8::from(const_mid_dir_plane)
-                + u8::from(const_binormal_plane)
-                < 2
-            {
-                return Ok(None);
-            }
-        }
-
-        // OutSpace 1st and Last points, without compounding (statuses ignored)
-        let out_point = |p: Point3| {
-            if in_space {
-                volume.map_point(p, false)
-            } else {
-                volume.evaluate_point(p, false)
-            }
-        };
-        if let Some(p) = ignored(out_point(input_first))? {
-            out_space_first = p;
-        }
-        if let Some(p) = ignored(out_point(input_last))? {
-            out_space_last = p;
-        }
-
-        let mut new_curve = None;
-
-        // lines parallel to BendAxis => map to OutSpace lines
-        // lines parallel to MidBendAxis => map to OutSpace lines
-        let parallel_to_axis = const_mid_dir_plane && const_binormal_plane;
-        let parallel_to_mid_dir = const_axis_plane && const_binormal_plane;
-        if parallel_to_axis || parallel_to_mid_dir {
-            // create the OutSpace Line
-            new_curve = Some(Curve::from(Line::from_points(
-                out_space_first,
-                out_space_last,
-                3,
-            )));
-        }
-
-        // lines parallel to BinormalAxis => map to OutSpace circles
-        if const_mid_dir_plane && const_axis_plane {
-            // OutSpace bend parameters
-            let out_space_mid_dir = volume.bend_mid_dir();
-            let out_space_axis = volume.bend_axis();
-            let out_space_binormal = volume.bend_binormal();
-
-            // find the current rInputCurve curve tangent - it's a line so sample it once
-            // anywhere (status ignored)
-            let input_tangent = ignored(input.evaluate(k, ivl.evaluate(0.5), 1, true, true))?
-                .and_then(|pn| pn.get(1).copied())
-                .unwrap_or(Vec3::UNDEF);
-
-            // check orientation of curve against the Input BinormalAxis axis and select
-            // appropriate coordinate system
-            let positive = input_tangent.dot(input_binormal) > 0.0;
-            let (x_axis, y_axis, z_axis) = if positive {
-                (out_space_mid_dir, out_space_binormal, out_space_axis)
-            } else {
-                (out_space_binormal, out_space_mid_dir, -out_space_axis)
-            };
-
-            // OutSpace circle circ center and radius (status ignored)
-            let out_space_on_axis = ignored(out_point(on_axis_pt))?.unwrap_or(Vec3::UNDEF);
-
-            let radius1 = (out_space_first - out_space_on_axis).length();
-            let radius2 = (out_space_last - out_space_on_axis).length();
-            let radius = (radius1 + radius2) / 2.0;
-
-            // Start and End AngDeg
-            // (statuses ignored: a failure leaves 0)
-            let start_ang_rad =
-                ignored(z_axis.ccw_angle_between(x_axis, out_space_first - out_space_on_axis))?
-                    .unwrap_or(0.0);
-            let end_ang_rad =
-                ignored(z_axis.ccw_angle_between(x_axis, out_space_last - out_space_on_axis))?
-                    .unwrap_or(0.0);
-
-            let mut ang_domain_deg = Extent1d::new();
-            ang_domain_deg.add_value(rad_to_deg(start_ang_rad));
-            ang_domain_deg.add_value(rad_to_deg(end_ang_rad));
-
-            // create the OutSpace Circular Arc
-            new_curve = Some(Curve::from(Ellipse::new_circle(
-                k,
-                out_space_on_axis,
-                x_axis,
-                y_axis,
-                ang_domain_deg,
-                radius,
-                &EllipseOptions::default(),
-            )?));
-        }
-
-        // all done
-        Ok(new_curve)
-    }
+    ) -> Result<Option<Curve>> { panic!("not supported in this build (Molding)") }
 
     /// Reads a bend volume from a database stream: the neutral distance and the
     /// singularity tolerance, then the volume base data
@@ -1470,42 +475,12 @@ impl BendVolume {
     ///
     /// A failed binary read; the base read's undefined cases
     /// ([`SolidError::Unsupported`]), its nesting bound and [`SolidError::Unported`].
-    pub fn read_from_db(db: &mut DatabaseReader, version: u64) -> Result<Volume> {
-        // a new SmBendVolume() (neutral distance 0, tolerance SM_UNDEF_DOUBLE)
-        let mut bend = Self::new();
-        if db.file_type() == FileType::Ascii {
-            for slot in [&mut bend.bend_neutral_dist, &mut bend.singularity_tol] {
-                if let Some(stream) = db.in_stream_mut() {
-                    if let Some(v) = stream.extract_double() {
-                        *slot = v;
-                    }
-                }
-                db.go_to_next_line();
-            }
-        } else {
-            bend.bend_neutral_dist = db.read_double()?;
-            bend.singularity_tol = db.read_double()?;
-        }
-        let mut volume = Volume::new(VolumeKind::Bend(bend));
-        // read base class data (status ignored)
-        ignore_read(volume.read_base_from_db(db, version))?;
-        Ok(volume)
-    }
+    pub fn read_from_db(db: &mut DatabaseReader, version: u64) -> Result<Volume> { panic!("not supported in this build (Molding)") }
 
     /// The part of `WriteToDB` before the volume base data, the members
     /// [`BendVolume::read_from_db`] reads: `bend_neutral_dist` and `singularity_tol` (ASCII: each value
     /// followed directly by its label, as upstream).
-    pub fn write_to_db(&self, db: &mut DatabaseWriter) {
-        if db.file_type() == FileType::Ascii {
-            db.out_f64(self.bend_neutral_dist);
-            db.out_str("BendVolume Bend NeutralDistance \n");
-            db.out_f64(self.singularity_tol);
-            db.out_str("BendVolume SingularityTol: min legal distance from singularity at U = 0\n");
-        } else {
-            db.write_double(self.bend_neutral_dist);
-            db.write_double(self.singularity_tol);
-        }
-    }
+    pub fn write_to_db(&self, db: &mut DatabaseWriter) { panic!("not supported in this build (Molding)") }
 }
 
 impl Volume {

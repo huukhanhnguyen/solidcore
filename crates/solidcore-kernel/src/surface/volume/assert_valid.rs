@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The volume `AssertValid` checks (`SmVolume` and its derived classes), reached from
 //! `SmCrvInVolume::AssertValid` (test 1, "Compounding Volume").
 //!
@@ -54,33 +57,7 @@ fn report(
     passed: bool,
     tol: f64,
     val: f64,
-) -> Result<bool> {
-    if passed {
-        if let Some(l) = list {
-            l.set_last_add(false);
-        }
-        return Ok(true);
-    }
-    if let Some(l) = list {
-        let spec = ReportSpec {
-            reporter: Some(key),
-            test_index: test,
-            test_class: class,
-            owner: Some(key),
-            owner_type: class,
-            owner_type_string: Some(class_string),
-            other: None,
-            other_type: 0,
-            other_type_string: Some("NULL"),
-            tol3d: tol3d(tol),
-            value: val,
-            list_index: 0,
-            message: None,
-        };
-        l.add_unique_delete_duplicate(AssertReport::new(spec)?);
-    }
-    Ok(false)
-}
+) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
 impl Volume {
     /// `AssertValid(pAList, eTestLevel, eWalkTree)` (virtual): the checks of this
@@ -109,103 +86,7 @@ impl Volume {
         key: ObjectKey,
         contained_key: &mut dyn FnMut() -> Result<ObjectKey>,
         depth: usize,
-    ) -> Result<bool> {
-        if depth > MAX_VOLUME_CHAIN {
-            return Err(SolidError::invalid_input(
-                OP,
-                "volume next-map chain exceeds the validity walk bound",
-            ));
-        }
-        let mut list = list;
-
-        // check base class
-        let mut rtn =
-            volume_assert_valid(self, list.as_deref_mut(), level, key, contained_key, depth)?;
-
-        let s = self.class_string();
-        match &self.kind {
-            VolumeKind::Base | VolumeKind::Transform(_) => {}
-            VolumeKind::BSpline(_) => {
-                // run SmBSplineVolume PassesValidityCheck checks (SM_ERR without USE_VOLUMES)
-                rtn &= report(
-                    list.as_deref_mut(),
-                    key,
-                    B_SPLINE_VOLUME_TYPE,
-                    s,
-                    1,
-                    true,
-                    UNDEF_DOUBLE,
-                    UNDEF_DOUBLE,
-                )?;
-                // check for nonNULL m_pNurb pointer
-                rtn &= report(
-                    list.as_deref_mut(),
-                    key,
-                    B_SPLINE_VOLUME_TYPE,
-                    s,
-                    0,
-                    true,
-                    UNDEF_DOUBLE,
-                    UNDEF_DOUBLE,
-                )?;
-            }
-            VolumeKind::Bend(b) => {
-                let frame = Frame {
-                    axis: self.bend_axis(),
-                    mid_dir: self.bend_mid_dir(),
-                    binormal: self.bend_binormal(),
-                };
-                rtn &= frame_assert_valid(&frame, list.as_deref_mut(), key, BEND_VOLUME_TYPE, s)?;
-                rtn &= neutral_checks(
-                    b.bend_neutral_dist(),
-                    b.singularity_tol(),
-                    list,
-                    key,
-                    BEND_VOLUME_TYPE,
-                    s,
-                )?;
-            }
-            VolumeKind::Unbend(u) => {
-                let frame = Frame {
-                    axis: self.unbend_axis(),
-                    mid_dir: self.unbend_mid_dir(),
-                    binormal: self.unbend_binormal(),
-                };
-                rtn &= frame_assert_valid(&frame, list.as_deref_mut(), key, UNBEND_VOLUME_TYPE, s)?;
-                rtn &= neutral_checks(
-                    u.unbend_neutral_dist(),
-                    u.singularity_tol(),
-                    list,
-                    key,
-                    UNBEND_VOLUME_TYPE,
-                    s,
-                )?;
-            }
-            VolumeKind::Twist(t) => {
-                let frame = Frame {
-                    axis: self.twist_axis(),
-                    mid_dir: self.twist_mid_dir(),
-                    binormal: self.twist_binormal(),
-                };
-                rtn &= frame_assert_valid(&frame, list.as_deref_mut(), key, TWIST_VOLUME_TYPE, s)?;
-                // Twist PeriodDistance abs value has to be greater than PeriodMinDist
-                let period = t.twist_period_dist();
-                rtn &= report(
-                    list,
-                    key,
-                    TWIST_VOLUME_TYPE,
-                    s,
-                    5,
-                    period.abs() >= t.period_min_dist(),
-                    EFF_ZERO,
-                    period,
-                )?;
-            }
-        }
-
-        // all done
-        Ok(rtn)
-    }
+    ) -> Result<bool> { panic!("not supported in this build (Molding)") }
 }
 
 /// `SmVolume::AssertValid`.
@@ -216,91 +97,7 @@ fn volume_assert_valid(
     key: ObjectKey,
     contained_key: &mut dyn FnMut() -> Result<ObjectKey>,
     depth: usize,
-) -> Result<bool> {
-    const C: i64 = VOLUME_TYPE;
-    let mut list = list;
-    let s = v.class_string();
-
-    // check base class validity
-    let mut rtn = true;
-
-    // call the base class AssertValid
-    rtn &= if level == LEVEL_GIVEN {
-        true
-    } else {
-        a_object::assert_valid(false)
-    };
-
-    // check NextMap
-    let ok = match v.next_map.as_deref() {
-        None => true,
-        Some(next) => {
-            let next_key = contained_key()?;
-            next.assert_valid_at(
-                list.as_deref_mut(),
-                level,
-                next_key,
-                contained_key,
-                depth + 1,
-            )?
-        }
-    };
-    rtn &= ok;
-    report(
-        list.as_deref_mut(),
-        key,
-        C,
-        s,
-        0,
-        rtn,
-        UNDEF_DOUBLE,
-        UNDEF_DOUBLE,
-    )?;
-
-    // check OrientMap (a simple SmTransform: its SmVolume check passes)
-    rtn &= true;
-    report(
-        list.as_deref_mut(),
-        key,
-        C,
-        s,
-        1,
-        rtn,
-        UNDEF_DOUBLE,
-        UNDEF_DOUBLE,
-    )?;
-
-    // check InvOrientMap (likewise)
-    rtn &= true;
-    report(
-        list.as_deref_mut(),
-        key,
-        C,
-        s,
-        2,
-        rtn,
-        UNDEF_DOUBLE,
-        UNDEF_DOUBLE,
-    )?;
-
-    // simple OrientMap check - Orient maps are simple, i.e. they have no Next, Orient, or InvOrient maps
-    // simple InvOrientMap check - likewise
-    for test in 3..=8 {
-        report(
-            list.as_deref_mut(),
-            key,
-            C,
-            s,
-            test,
-            true,
-            UNDEF_DOUBLE,
-            UNDEF_DOUBLE,
-        )?;
-    }
-
-    // all done
-    Ok(rtn)
-}
+) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
 /// The in-space frame of a bend, unbend or twist volume (`Get*Axis`, `Get*MidDir`,
 /// `Get*Binormal`).
@@ -318,46 +115,7 @@ fn frame_assert_valid(
     key: ObjectKey,
     class: i64,
     s: &'static str,
-) -> Result<bool> {
-    let mut list = list;
-    let mut rtn = true;
-
-    // Axis, MidDir and Binormal are unit vectors
-    for (test, v) in [(0, f.axis), (1, f.mid_dir), (2, f.binormal)] {
-        let dev = (v.dot(v) - 1.0).abs();
-        rtn &= report(
-            list.as_deref_mut(),
-            key,
-            class,
-            s,
-            test,
-            dev < EFF_ZERO,
-            EFF_ZERO,
-            dev,
-        )?;
-    }
-
-    // basis triple product - should be +1
-    let triple = f.mid_dir.triple_product(f.binormal, f.axis);
-
-    // basis vectors have to be mutually orthogonal
-    let ortho = triple.abs() - 1.0;
-    rtn &= report(
-        list.as_deref_mut(),
-        key,
-        class,
-        s,
-        3,
-        ortho < EFF_ZERO,
-        EFF_ZERO,
-        ortho,
-    )?;
-
-    // basis vectors have to be right handed
-    let right = triple - 1.0;
-    rtn &= report(list, key, class, s, 4, right < EFF_ZERO, EFF_ZERO, right)?;
-    Ok(rtn)
-}
+) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
 /// Tests 5 and 6 of `SmBendVolume` / `SmUnbendVolume::AssertValid`: the neutral
 /// distance is at least the singularity tolerance, which is at least
@@ -369,27 +127,4 @@ fn neutral_checks(
     key: ObjectKey,
     class: i64,
     s: &'static str,
-) -> Result<bool> {
-    let mut list = list;
-    let mut rtn = report(
-        list.as_deref_mut(),
-        key,
-        class,
-        s,
-        5,
-        neutral_dist >= singularity_tol,
-        EFF_ZERO,
-        neutral_dist,
-    )?;
-    rtn &= report(
-        list,
-        key,
-        class,
-        s,
-        6,
-        singularity_tol >= ZONE_TOL_3D,
-        EFF_ZERO,
-        singularity_tol,
-    )?;
-    Ok(rtn)
-}
+) -> Result<bool> { panic!("not supported in this build (Molding)") }

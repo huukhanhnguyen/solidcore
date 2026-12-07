@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! A procedural blend as plain data (#2388): everything its definition S needs, and its
 //! certified net B, as serde records. Data only: nothing here evaluates, measures or
 //! compares geometry, and nothing depends on the kernel's types, so the module moves into
@@ -221,32 +224,7 @@ impl ChamferRecord {
     /// # Errors
     ///
     /// The [`RecordError`] for `field`.
-    pub fn validate(&self, field: &'static str) -> Result<(), RecordError> {
-        let sizes = match self.size {
-            ChamferSizeRecord::Distances([a, b]) => [a, b, self.wedge],
-            ChamferSizeRecord::DistanceAngle { distance, angle } => [distance, angle, self.wedge],
-            ChamferSizeRecord::Chord(l) => [l, l, self.wedge],
-        };
-        if !all_finite(&sizes) {
-            return Err(refuse(field, "a definition's numbers are finite"));
-        }
-        if self.kind == ChamferKindRecord::Setbacks {
-            let [a, b, _] = sizes;
-            if !(a > 0.0 && b > 0.0) {
-                return Err(refuse(field, "a chamfer of setbacks has positive sizes"));
-            }
-            if self.wedge != 0.0 {
-                return Err(refuse(field, "a chamfer of setbacks has no wedge: it is 0"));
-            }
-            if matches!(self.size, ChamferSizeRecord::DistanceAngle { .. }) {
-                return Err(refuse(
-                    field,
-                    "a chamfer of setbacks by a distance and an angle is not defined yet",
-                ));
-            }
-        }
-        Ok(())
-    }
+    pub fn validate(&self, field: &'static str) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 
     /// Whether its sizes are setbacks held at every station.
     #[must_use]
@@ -333,38 +311,16 @@ fn points_finite(points: &[[f64; 3]]) -> bool {
     points.iter().all(|p| all_finite(p))
 }
 
-fn revolution_finite(r: &RevolutionRecord) -> bool {
-    points_finite(&[r.origin, r.x_axis, r.y_axis])
-        && r.radius.is_finite()
-        && r.semi_angle_deg.is_finite()
-}
+fn revolution_finite(r: &RevolutionRecord) -> bool { panic!("not supported in this build (Molding)") }
 
-fn plane_finite(p: &PlaneSupportRecord) -> bool {
-    points_finite(&[p.origin, p.x_axis, p.y_axis])
-        && p.uv_scale[0].is_finite()
-        && p.uv_scale[1].is_finite()
-        && p.uv_scale[0] != 0.0
-        && p.uv_scale[1] != 0.0
-}
+fn plane_finite(p: &PlaneSupportRecord) -> bool { panic!("not supported in this build (Molding)") }
 
 fn validate_support_form(
     form: &NurbsSurfaceRecord,
     revolution: Option<&RevolutionRecord>,
     plane: Option<&PlaneSupportRecord>,
     field: &'static str,
-) -> Result<(), RecordError> {
-    form.validate(field)?;
-    if revolution.is_some_and(|r| !revolution_finite(r)) {
-        return Err(refuse(field, "a cone or cylinder's numbers are finite"));
-    }
-    if plane.is_some_and(|p| !plane_finite(p)) {
-        return Err(refuse(
-            field,
-            "a plane's numbers are finite with non-zero scales",
-        ));
-    }
-    Ok(())
-}
+) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 
 /// `count + degree + 1`, or `None` past `usize`.
 fn knot_count(count: usize, degree: u32) -> Option<usize> {
@@ -380,32 +336,7 @@ impl NurbsCurveRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met, naming `field`.
-    pub fn validate(&self, field: &'static str) -> Result<(), RecordError> {
-        if !(self.dim == 2 || self.dim == 3) || (self.dim == 3 && !self.points_3d) {
-            return Err(refuse(field, "a curve's dimension is 2 or 3"));
-        }
-        if self.degree < 1 || self.points.len() <= self.degree as usize {
-            return Err(refuse(
-                field,
-                "a curve has degree 1 or more and degree + 1 points",
-            ));
-        }
-        if knot_count(self.points.len(), self.degree) != Some(self.knots.len()) {
-            return Err(refuse(field, "a curve has points + degree + 1 knots"));
-        }
-        if let Some(w) = &self.weights {
-            if w.len() != self.points.len() || !all_finite(w) {
-                return Err(refuse(
-                    field,
-                    "a rational curve has a finite weight per point",
-                ));
-            }
-        }
-        if !all_finite(&self.knots) || !points_finite(&self.points) {
-            return Err(refuse(field, "a curve's numbers are finite"));
-        }
-        Ok(())
-    }
+    pub fn validate(&self, field: &'static str) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 impl NurbsSurfaceRecord {
@@ -416,43 +347,7 @@ impl NurbsSurfaceRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met, naming `field`.
-    pub fn validate(&self, field: &'static str) -> Result<(), RecordError> {
-        let (nu, nv) = (self.u_count as usize, self.v_count as usize);
-        if self.u_degree < 1
-            || self.v_degree < 1
-            || nu <= self.u_degree as usize
-            || nv <= self.v_degree as usize
-        {
-            return Err(refuse(
-                field,
-                "a surface has degree 1 or more and degree + 1 points each way",
-            ));
-        }
-        if nu.checked_mul(nv) != Some(self.points.len()) {
-            return Err(refuse(field, "a surface has u_count * v_count points"));
-        }
-        if knot_count(nu, self.u_degree) != Some(self.u_knots.len())
-            || knot_count(nv, self.v_degree) != Some(self.v_knots.len())
-        {
-            return Err(refuse(
-                field,
-                "a surface has count + degree + 1 knots each way",
-            ));
-        }
-        if let Some(w) = &self.weights {
-            if w.len() != self.points.len() || !all_finite(w) {
-                return Err(refuse(
-                    field,
-                    "a rational surface has a finite weight per point",
-                ));
-            }
-        }
-        if !all_finite(&self.u_knots) || !all_finite(&self.v_knots) || !points_finite(&self.points)
-        {
-            return Err(refuse(field, "a surface's numbers are finite"));
-        }
-        Ok(())
-    }
+    pub fn validate(&self, field: &'static str) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 impl ProceduralBlendRecord {
@@ -469,84 +364,7 @@ impl ProceduralBlendRecord {
     }
 
     /// [`Self::validate`] of a record `depth` definitions deep (1 at the top).
-    fn validate_at(&self, depth: u32) -> Result<(), RecordError> {
-        if depth > RECORD_MAX_DEPTH {
-            return Err(refuse(
-                "definition.supports",
-                "blends nest at most 3 definitions deep",
-            ));
-        }
-        let d = &self.definition;
-        for support in &d.supports {
-            match support {
-                SupportRecord::Nurbs {
-                    form,
-                    revolution,
-                    plane,
-                    ..
-                } => validate_support_form(
-                    form,
-                    revolution.as_ref(),
-                    plane.as_ref(),
-                    "definition.supports",
-                )?,
-                SupportRecord::Blend(b) => b.validate_at(depth + 1)?,
-            }
-        }
-        let numbers = [
-            d.sides[0],
-            d.sides[1],
-            d.thumbweight,
-            d.bound,
-            d.map.a[0],
-            d.map.a[1],
-            d.map.b[0],
-            d.map.b[1],
-        ];
-        if !all_finite(&numbers) {
-            return Err(refuse("definition", "a definition's numbers are finite"));
-        }
-        if let Some(c) = &d.chamfer {
-            c.validate("definition.chamfer")?;
-        }
-        // a chamfer of setbacks has no ball, and only it has none
-        let setbacks = d.chamfer.is_some_and(|c| c.is_setbacks());
-        if setbacks != matches!(d.radius, RadiusRecord::Edge) || (setbacks && d.order != 0) {
-            return Err(refuse(
-                "definition.radius",
-                "a chamfer of setbacks, of order 0, has the edge for its radius, and only it has",
-            ));
-        }
-        match &d.radius {
-            RadiusRecord::Constant { offsets } => {
-                if !all_finite(offsets) {
-                    return Err(refuse(
-                        "definition.radius",
-                        "a definition's numbers are finite",
-                    ));
-                }
-            }
-            RadiusRecord::Law(law) => law.validate("definition.radius")?,
-            RadiusRecord::Edge => {}
-            RadiusRecord::EqualSetback => {
-                if d.order != 0
-                    || !matches!(d.chamfer.as_ref().map(|c| (c.size, c.kind)),
-                    Some((ChamferSizeRecord::Distances([a, b]), ChamferKindRecord::Offsets))
-                        if a == b && a > 0.0)
-                {
-                    return Err(refuse(
-                        "definition.radius",
-                        "a local wedge needs an equal-setback chamfer",
-                    ));
-                }
-            }
-        }
-        d.leader.validate("definition.leader")?;
-        for seed in &d.seeds {
-            seed.validate("definition.seeds")?;
-        }
-        self.net.validate("net")
-    }
+    fn validate_at(&self, depth: u32) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 
     /// How deep definitions nest in this record: 1, or one more than its deepest blend
     /// support (bounded by [`RECORD_MAX_DEPTH`] + 1: it stops descending past that).
@@ -555,18 +373,7 @@ impl ProceduralBlendRecord {
         self.depth_at(1)
     }
 
-    fn depth_at(&self, depth: u32) -> u32 {
-        if depth > RECORD_MAX_DEPTH {
-            return depth;
-        }
-        let mut deepest = depth;
-        for support in &self.definition.supports {
-            if let SupportRecord::Blend(b) = support {
-                deepest = deepest.max(b.depth_at(depth + 1));
-            }
-        }
-        deepest
-    }
+    fn depth_at(&self, depth: u32) -> u32 { panic!("not supported in this build (Molding)") }
 }
 
 /// The exact class of a round whose net is its definition (#2485).
@@ -681,83 +488,7 @@ impl ExactRoundRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met.
-    pub fn validate(&self) -> Result<(), RecordError> {
-        for support in &self.supports {
-            match support {
-                SupportRecord::Nurbs {
-                    form,
-                    revolution,
-                    plane,
-                    ..
-                } => validate_support_form(form, revolution.as_ref(), plane.as_ref(), "supports")?,
-                SupportRecord::Blend(_) => {
-                    return Err(refuse("supports", "an exact round's supports are faces"))
-                }
-            }
-        }
-        let i = &self.inputs;
-        let numbers = [
-            self.radius,
-            i.uv[0][0],
-            i.uv[0][1],
-            i.uv[1][0],
-            i.uv[1][1],
-            i.offsets[0],
-            i.offsets[1],
-            i.centre[0],
-            i.centre[1],
-            i.centre[2],
-            i.tol,
-            self.leader_map.a,
-            self.leader_map.b,
-        ];
-        if !all_finite(&numbers) {
-            return Err(refuse("inputs", "an exact round's numbers are finite"));
-        }
-        if self.leader_map.b == 0.0 {
-            return Err(refuse("leader_map", "the leader's map is singular"));
-        }
-        // the chord (#2486): order 0, no ball, its sizes; a round: the ball's circle
-        if self.class == ExactClassRecord::Chord {
-            let Some(c) = &self.chamfer else {
-                return Err(refuse("chamfer", "a chord keeps its chamfer's sizes"));
-            };
-            if self.order != 0 || self.radius != 0.0 {
-                return Err(refuse(
-                    "order",
-                    "a chord's section is of order 0, with no ball",
-                ));
-            }
-            let sizes = match c.size {
-                ChamferSizeRecord::Distances([a, b]) => [a, b, c.wedge],
-                ChamferSizeRecord::DistanceAngle { distance, angle } => [distance, angle, c.wedge],
-                ChamferSizeRecord::Chord(l) => [l, l, c.wedge],
-            };
-            if !all_finite(&sizes) {
-                return Err(refuse("chamfer", "an exact round's numbers are finite"));
-            }
-            if c.is_setbacks() {
-                return Err(refuse(
-                    "chamfer",
-                    "an exact round's chamfer is of offsets: one of setbacks has no exact class yet",
-                ));
-            }
-        } else {
-            if self.radius <= 0.0 {
-                return Err(refuse("radius", "the ball's radius is positive"));
-            }
-            if self.order != 1 || self.chamfer.is_some() {
-                return Err(refuse(
-                    "order",
-                    "an exact round's section is the ball's circle",
-                ));
-            }
-        }
-        if let Some(leader) = &self.leader {
-            leader.validate("leader")?;
-        }
-        self.net.form.validate("net.form")
-    }
+    pub fn validate(&self) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 /// A face's blend definition without its net, which is the face's surface: what a body's
@@ -799,21 +530,7 @@ impl OffsetDefinitionRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met.
-    pub fn validate(&self) -> Result<(), RecordError> {
-        self.base.validate("offset.base")?;
-        let numbers = [
-            self.distance,
-            self.bound,
-            self.map.a[0],
-            self.map.a[1],
-            self.map.b[0],
-            self.map.b[1],
-        ];
-        if !all_finite(&numbers) {
-            return Err(refuse("offset", "a definition's numbers are finite"));
-        }
-        Ok(())
-    }
+    pub fn validate(&self) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 /// An offset of a procedural blend by its definition: the blend kept whole, the signed distance
@@ -836,22 +553,7 @@ impl BlendOffsetRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met.
-    pub fn validate(&self) -> Result<(), RecordError> {
-        self.blend.validate()?;
-        if !(self.distance.is_finite() && self.distance != 0.0) {
-            return Err(refuse(
-                "blend_offset.distance",
-                "an offset's distance is finite and not zero",
-            ));
-        }
-        if !(self.net_bound.is_finite() && self.net_bound >= 0.0) {
-            return Err(refuse(
-                "blend_offset.net_bound",
-                "a bound is finite and not negative",
-            ));
-        }
-        Ok(())
-    }
+    pub fn validate(&self) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 /// An [`ExactRoundRecord`] without its net's form, which is the face's surface: the definition
@@ -1101,26 +803,7 @@ pub struct MixedCornerRecord {
 }
 
 impl BezierCurveRecord {
-    fn validate(&self, field: &'static str) -> Result<(), RecordError> {
-        // (an empty curve is a field the rule does not read)
-        if !(self.brk.is_empty() && self.seg.is_empty()) && self.brk.len() != self.seg.len() + 1 {
-            return Err(refuse(field, "a curve has one break more than segments"));
-        }
-        let degree = self.seg.first().map_or(0, Vec::len);
-        if self.seg.first().is_some_and(Vec::is_empty) {
-            return Err(refuse(field, "a curve's segments have control points"));
-        }
-        if self.seg.iter().any(|s| s.len() != degree)
-            || !all_finite(&self.brk)
-            || self.seg.iter().flatten().any(|q| !all_finite(q))
-        {
-            return Err(refuse(
-                field,
-                "a curve's segments are of one degree and finite",
-            ));
-        }
-        Ok(())
-    }
+    fn validate(&self, field: &'static str) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 
     /// [`BezierCurveRecord::validate`], and a curve the rule reads: one segment or more
     /// (an empty curve is refused where the rule reads the field), its breaks strictly
@@ -1129,29 +812,7 @@ impl BezierCurveRecord {
     /// `[0, 1]` (the rule reads the sides' ends at 0 and 1), and its algebra refines two curves
     /// to the union of their breaks, so a curve over another range, or with breaks out of
     /// order, would leave the two with different segment counts.
-    fn validate_read(&self, field: &'static str) -> Result<(), RecordError> {
-        self.validate(field)?;
-        if self.seg.is_empty() {
-            return Err(refuse(field, "a curve the rule reads has a segment"));
-        }
-        if !self.brk.windows(2).all(|w| matches!(w, [a, b] if a < b)) {
-            return Err(refuse(field, "a curve's breaks strictly increase"));
-        }
-        if self
-            .brk
-            .windows(2)
-            .any(|w| matches!(w, [a, b] if crate::blend::blend_corner::mixed::algebra::breaks_merge(*a, *b)))
-        {
-            return Err(refuse(
-                field,
-                "a curve's breaks lie farther apart than the rounding its algebra merges",
-            ));
-        }
-        if self.brk.first() != Some(&0.0) || self.brk.last() != Some(&1.0) {
-            return Err(refuse(field, "a curve the rule reads runs from 0 to 1"));
-        }
-        Ok(())
-    }
+    fn validate_read(&self, field: &'static str) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 /// Whether two of the sorted `breaks` lie within the rounding the Mixed algebra's union
@@ -1168,29 +829,10 @@ impl BezierCurveRecord {
 /// `1e-13·(1 + |y|) <= 2e-13`. So only a record holding two breaks `1e-14` to `2e-13` apart
 /// can be over-refused; the records the kernel writes for its own Mixed faces pass (the
 /// round-trip tests rebuild each of them).
-fn mixed_breaks_split(breaks: &[f64]) -> bool {
-    use crate::blend::blend_corner::mixed::algebra::{breaks_coincide, breaks_merge};
-    breaks.iter().enumerate().any(|(i, &x)| {
-        breaks
-            .iter()
-            .skip(i + 1)
-            .take_while(|&&y| breaks_merge(x, y))
-            .any(|&y| y != x && !breaks_coincide(x, y))
-    })
-}
+fn mixed_breaks_split(breaks: &[f64]) -> bool { panic!("not supported in this build (Molding)") }
 
 /// A support or net of a corner's: a NURBS form (corners' faces are not blends here).
-fn corner_surface(s: &SupportRecord, field: &'static str) -> Result<(), RecordError> {
-    match s {
-        SupportRecord::Nurbs {
-            form,
-            revolution,
-            plane,
-            ..
-        } => validate_support_form(form, revolution.as_ref(), plane.as_ref(), field),
-        SupportRecord::Blend(_) => Err(refuse(field, "a corner's face is a NURBS form")),
-    }
-}
+fn corner_surface(s: &SupportRecord, field: &'static str) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 
 impl CornerRecord {
     /// The structural check: every curve and surface as their own checks, its numbers
@@ -1200,212 +842,7 @@ impl CornerRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met.
-    pub fn validate(&self) -> Result<(), RecordError> {
-        match self {
-            Self::Swept(r) => {
-                corner_surface(&r.common, "common")?;
-                corner_surface(&r.net, "net")?;
-                if !matches!(
-                    r.net,
-                    SupportRecord::Nurbs {
-                        kind: SupportKindRecord::Torus,
-                        ..
-                    }
-                ) {
-                    return Err(refuse("net", "a swept turn's net is a torus"));
-                }
-                let [c0, c1] = r.centres;
-                if !points_finite(&[r.axis_point, r.axis, c0, c1])
-                    || !all_finite(&[r.radius, r.tol])
-                {
-                    return Err(refuse("swept", "a swept turn's numbers are finite"));
-                }
-                if !(r.radius > 0.0 && r.tol > 0.0) {
-                    return Err(refuse(
-                        "radius",
-                        "a swept turn's radius and tolerance are positive",
-                    ));
-                }
-                Ok(())
-            }
-            Self::End(r) => {
-                corner_surface(&r.support, "support")?;
-                corner_surface(&r.net, "net")?;
-                if r.boundary.is_empty() {
-                    return Err(refuse("boundary", "an end's patch is bounded"));
-                }
-                for c in &r.boundary {
-                    c.validate("boundary")?;
-                }
-                Ok(())
-            }
-            Self::Setback(r) => {
-                let n = r.rounds.len();
-                if n < 3 || r.faces.len() != n {
-                    return Err(refuse(
-                        "rounds",
-                        "a setback's fill has a round per face, three or more",
-                    ));
-                }
-                for round in &r.rounds {
-                    match &round.surface {
-                        SupportRecord::Nurbs {
-                            form,
-                            revolution,
-                            plane,
-                            ..
-                        } => validate_support_form(
-                            form,
-                            revolution.as_ref(),
-                            plane.as_ref(),
-                            "rounds",
-                        )?,
-                        SupportRecord::Blend(b) => b.validate()?,
-                    }
-                    if !round.end.is_finite() {
-                        return Err(refuse("rounds", "a round's end is finite"));
-                    }
-                }
-                for f in &r.faces {
-                    if !points_finite(&[f.point, f.normal]) {
-                        return Err(refuse("faces", "a face's plane is finite"));
-                    }
-                    if let Some(q) = &f.quadric {
-                        let radius_ok = match q.kind {
-                            QuadricKindRecord::Cone => q.radius >= 0.0 && q.slope > 0.0,
-                            QuadricKindRecord::Cylinder | QuadricKindRecord::Sphere => {
-                                q.radius > 0.0 && q.slope == 0.0
-                            }
-                        };
-                        let valid = points_finite(&[q.axis])
-                            && q.radius.is_finite()
-                            && q.slope.is_finite()
-                            && radius_ok
-                            && (q.side == 1.0 || q.side == -1.0);
-                        if !valid {
-                            return Err(refuse(
-                                "faces",
-                                "a curved face is a cylinder or sphere of positive radius or a cone opening along its axis, with a side of +1 or -1",
-                            ));
-                        }
-                    }
-                }
-                if !(r.order == 1 || r.order == 2) {
-                    return Err(refuse("order", "a setback's fill is G1 or G2"));
-                }
-                if !(r.tol.is_finite() && r.tol > 0.0 && r.containment.is_finite()) {
-                    return Err(refuse(
-                        "tol",
-                        "a setback's tolerance is finite and positive",
-                    ));
-                }
-                if (r.patch as usize) >= 2 * n {
-                    return Err(refuse(
-                        "patch",
-                        "a setback's fill has two patches per round",
-                    ));
-                }
-                r.net.validate("net")
-            }
-            Self::Mixed(r) => {
-                for b in &r.blends {
-                    match b {
-                        SupportRecord::Nurbs {
-                            form,
-                            revolution,
-                            plane,
-                            ..
-                        } => validate_support_form(
-                            form,
-                            revolution.as_ref(),
-                            plane.as_ref(),
-                            "blends",
-                        )?,
-                        SupportRecord::Blend(b) => b.validate()?,
-                    }
-                }
-                corner_surface(&r.common, "common")?;
-                if r.sides.len() != 4 || r.blend > 1 || r.trim_side > 3 || r.conic_side > 3 {
-                    return Err(refuse("sides", "a mixed face has four sides on two blends"));
-                }
-                // the rule reads every side, and the Coons rule (not the chamfer's) its
-                // field and, where it has one, its cross field too
-                for side in &r.sides {
-                    side.c.validate_read("sides")?;
-                    if r.bilinear {
-                        side.dir.validate("sides")?;
-                    } else {
-                        side.dir.validate_read("sides")?;
-                    }
-                    if side.has_t && !r.bilinear {
-                        side.t.validate_read("sides")?;
-                    } else {
-                        side.t.validate("sides")?;
-                    }
-                    let numbers = side.val.iter().chain(&side.der).flatten();
-                    let fields = side
-                        .dir_val
-                        .iter()
-                        .chain(&side.dir_der)
-                        .chain(&side.dir_k)
-                        .flatten();
-                    if !numbers.chain(fields).all(|x| x.is_finite()) {
-                        return Err(refuse("sides", "a side's numbers are finite"));
-                    }
-                }
-                r.trim_uv.validate_read("trim_uv")?;
-                // the algebra refines the curves it combines to the union of their breaks:
-                // two breaks of different curves the union merges must be one break to the
-                // refinement too, or the two curves keep different segment counts
-                let mut breaks: Vec<f64> = r.trim_uv.brk.clone();
-                for side in &r.sides {
-                    breaks.extend_from_slice(&side.c.brk);
-                    if !r.bilinear {
-                        breaks.extend_from_slice(&side.dir.brk);
-                        if side.has_t {
-                            breaks.extend_from_slice(&side.t.brk);
-                        }
-                    }
-                }
-                breaks.sort_by(f64::total_cmp);
-                if mixed_breaks_split(&breaks) {
-                    return Err(refuse(
-                        "sides",
-                        "breaks of two curves the algebra merges are one break to its refinement",
-                    ));
-                }
-                if !(r.tol.is_finite() && r.tol > 0.0) {
-                    return Err(refuse(
-                        "tol",
-                        "a mixed face's tolerance is finite and positive",
-                    ));
-                }
-                r.net.validate("net")
-            }
-            Self::TightCorner(r) => {
-                corner_surface(&r.base, "base")?;
-                corner_surface(&r.cylinder, "cylinder")?;
-                corner_surface(&r.walls[0], "walls")?;
-                corner_surface(&r.walls[1], "walls")?;
-                let [n0, n1] = r.wall_normals;
-                if !points_finite(&[r.axis_origin, r.base_normal, n0, n1])
-                    || !all_finite(&[r.corner_radius, r.round_radius, r.tol])
-                {
-                    return Err(refuse(
-                        "tight_corner",
-                        "a tight corner's numbers are finite",
-                    ));
-                }
-                if !(r.corner_radius > 0.0 && r.round_radius >= r.corner_radius && r.tol > 0.0) {
-                    return Err(refuse(
-                        "radius",
-                        "a tight corner requires 0 < corner_radius <= round_radius and positive tol",
-                    ));
-                }
-                r.net.validate("net")
-            }
-        }
-    }
+    pub fn validate(&self) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 /// A drafted face's surface (`offset::draft`): the face's surface before the draft, the
@@ -1435,37 +872,7 @@ impl DraftRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met.
-    pub fn validate(&self) -> Result<(), RecordError> {
-        corner_surface(&self.source, "source")?;
-        corner_surface(&self.net, "net")?;
-        let kind = |s: &SupportRecord| match s {
-            SupportRecord::Nurbs { kind, .. } => Some(*kind),
-            SupportRecord::Blend(_) => None,
-        };
-        let (Some(source), Some(net)) = (kind(&self.source), kind(&self.net)) else {
-            return Err(refuse("source", "a draft's surfaces are NURBS forms"));
-        };
-        let drafted = matches!(
-            (source, net),
-            (SupportKindRecord::Plane, SupportKindRecord::Plane)
-                | (
-                    SupportKindRecord::Cylinder | SupportKindRecord::Cone,
-                    SupportKindRecord::Cone
-                )
-        );
-        if !drafted {
-            return Err(refuse(
-                "net",
-                "a drafted plane is a plane, a drafted cone a cone",
-            ));
-        }
-        if !points_finite(&[self.neutral_origin, self.neutral_normal, self.pull])
-            || !self.angle.is_finite()
-        {
-            return Err(refuse("draft", "a draft's numbers are finite"));
-        }
-        Ok(())
-    }
+    pub fn validate(&self) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 /// One station of a multi-section blend's cross-section (`sweep::section_blend`): its point
@@ -1532,27 +939,7 @@ impl SectionBlendRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met.
-    pub fn validate(&self) -> Result<(), RecordError> {
-        self.net.validate("net")?;
-        let frames_finite = self
-            .sections
-            .iter()
-            .flatten()
-            .all(|f| points_finite(&[f.p, f.leave, f.bend, f.bend_change]));
-        if !frames_finite {
-            return Err(refuse("sections", "a section's numbers are finite"));
-        }
-        if !all_finite(&self.crown) {
-            return Err(refuse("crown", "a crown is finite"));
-        }
-        let motions_finite = self.motions.iter().all(|m| {
-            points_finite(&[m.origin, m.x_axis, m.y_axis]) && m.scale.is_none_or(|s| all_finite(&s))
-        });
-        if !motions_finite {
-            return Err(refuse("motions", "a motion's numbers are finite"));
-        }
-        Ok(())
-    }
+    pub fn validate(&self) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }
 
 /// How a weld bead's span ends (`blend::weld_bead::BeadEnd`).
@@ -1635,77 +1022,5 @@ impl FootBlendRecord {
     /// # Errors
     ///
     /// The first [`RecordError`] met.
-    pub fn validate(&self) -> Result<(), RecordError> {
-        for support in &self.supports {
-            match support {
-                SupportRecord::Nurbs {
-                    form,
-                    revolution,
-                    plane,
-                    ..
-                } => validate_support_form(form, revolution.as_ref(), plane.as_ref(), "supports")?,
-                SupportRecord::Blend(_) => {
-                    return Err(refuse("supports", "a foot blend's supports are faces"))
-                }
-            }
-        }
-        self.leader.validate("leader")?;
-        self.net.validate("net")?;
-        if !matches!(
-            self.net_kind,
-            SupportKindRecord::Free | SupportKindRecord::Plane
-        ) {
-            return Err(refuse(
-                "net_kind",
-                "a foot blend's net is a B-spline surface or a plane",
-            ));
-        }
-        if !self.sides.iter().all(|s| *s == 1.0 || *s == -1.0) {
-            return Err(refuse("sides", "a side is +1 or -1"));
-        }
-        if !self.legs.iter().all(|z| z.is_finite() && *z > 0.0) {
-            return Err(refuse("legs", "a leg is finite and positive"));
-        }
-        if !(self.tol.is_finite() && self.tol > 0.0) {
-            return Err(refuse("tol", "the tolerance is finite and positive"));
-        }
-        if !self.sagitta.is_finite() {
-            return Err(refuse("sagitta", "the sagitta is finite"));
-        }
-        let piece = |[a, b]: [f64; 2]| a.is_finite() && b.is_finite() && a < b;
-        if !piece(self.interval) {
-            return Err(refuse("interval", "a piece is finite with a < b"));
-        }
-        if !self.spans.iter().all(|s| piece(*s))
-            || !self
-                .spans
-                .windows(2)
-                .all(|w| matches!(w, [[_, end], [start, _]] if end <= start))
-        {
-            return Err(refuse(
-                "spans",
-                "spans are finite, a < b, ascending and not overlapping (they may touch)",
-            ));
-        }
-        let [a, b] = self.interval;
-        if !self.spans.iter().any(|[s, t]| *s <= a && b <= *t) {
-            return Err(refuse("interval", "the piece lies in one of the spans"));
-        }
-        if let Some(r) = self.ramp {
-            let ends = [r.full.min(r.tip), r.full.max(r.tip)];
-            if ends != [a, b] || r.end == BeadEndRecord::Square {
-                return Err(refuse(
-                    "ramp",
-                    "a leg law runs over its face's piece, tapered or rounded",
-                ));
-            }
-        }
-        let motions_finite = self.motions.iter().all(|m| {
-            points_finite(&[m.origin, m.x_axis, m.y_axis]) && m.scale.is_none_or(|s| all_finite(&s))
-        });
-        if !motions_finite {
-            return Err(refuse("motions", "a motion's numbers are finite"));
-        }
-        Ok(())
-    }
+    pub fn validate(&self) -> Result<(), RecordError> { panic!("not supported in this build (Molding)") }
 }

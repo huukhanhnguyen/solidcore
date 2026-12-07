@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The definition a certified offset sheet keeps: `S + d n` of its base, the bound its net is
 //! certified within, and how the net's parameters reach the base's.
 //!
@@ -76,27 +79,12 @@ struct OffsetMap {
 }
 
 impl Default for OffsetMap {
-    fn default() -> Self {
-        Self {
-            a: [0.0, 0.0],
-            b: [1.0, 1.0],
-            swapped: false,
-        }
-    }
+    fn default() -> Self { panic!("not supported in this build (Molding)") }
 }
 
 impl OffsetMap {
     /// The base's parameters at the net's `uv`.
-    fn base_uv(&self, uv: Point2) -> Point2 {
-        let (s, t) = if self.swapped {
-            (uv.y, uv.x)
-        } else {
-            (uv.x, uv.y)
-        };
-        let [a0, a1] = self.a;
-        let [b0, b1] = self.b;
-        Point2::new(a0 + b0 * s, a1 + b1 * t)
-    }
+    fn base_uv(&self, uv: Point2) -> Point2 { panic!("not supported in this build (Molding)") }
 
     /// The net `g` turned, exactly, so that its parameters reach the base's rising, and the
     /// map that then takes them there: its rows and columns exchanged where the map swaps,
@@ -108,36 +96,7 @@ impl OffsetMap {
     /// # Errors
     ///
     /// Those of making the surface.
-    fn oriented(&self, g: &Nurb) -> Result<(Nurb, [AxisMap; 2])> {
-        let (p, q) = g.degrees();
-        let mut rows = g.cpts();
-        let (mut ku, mut kv, mut du, mut dv) = (g.u_knots().to_vec(), g.v_knots().to_vec(), p, q);
-        if self.swapped {
-            let width = rows.first().map_or(0, Vec::len);
-            rows = (0..width)
-                .map(|j| rows.iter().filter_map(|r| r.get(j).copied()).collect())
-                .collect();
-            core::mem::swap(&mut ku, &mut kv);
-            core::mem::swap(&mut du, &mut dv);
-        }
-        let negated = |k: Vec<f64>| k.into_iter().rev().map(|t| -t).collect::<Vec<f64>>();
-        let [a0, a1] = self.a;
-        let [b0, b1] = self.b;
-        if b0 < 0.0 {
-            rows.reverse();
-            ku = negated(ku);
-        }
-        if b1 < 0.0 {
-            for row in &mut rows {
-                row.reverse();
-            }
-            kv = negated(kv);
-        }
-        Ok((
-            Nurb::new(rows, du, dv, ku, kv)?,
-            [(a0, b0.abs()), (a1, b1.abs())],
-        ))
-    }
+    fn oriented(&self, g: &Nurb) -> Result<(Nurb, [AxisMap; 2])> { panic!("not supported in this build (Molding)") }
 }
 
 /// How far `rotate_n_move` is from a rotation and a translation: `eps = 3 eta`, `eta` the
@@ -148,26 +107,7 @@ impl OffsetMap {
 /// # Errors
 ///
 /// `InvalidInput` for a placement too far from a rotation (`eps >= 1`, NaN included).
-fn motion_deviation(rotate_n_move: &Axis2Placement) -> Result<f64> {
-    let (x, y) = (rotate_n_move.x_axis(), rotate_n_move.y_axis());
-    // eta enclosed with its rounding (rounded intervals), so eps holds the exact one
-    let ivl = |v: Vec3| [Ivl::from(v.x), Ivl::from(v.y), Ivl::from(v.z)];
-    let dot = |[a0, a1, a2]: [Ivl; 3], [b0, b1, b2]: [Ivl; 3]| a0 * b0 + a1 * b1 + a2 * b2;
-    let (xi, yi, one) = (ivl(x), ivl(y), Ivl::from(1.0));
-    let eta = (dot(xi, xi) - one)
-        .mag()
-        .max((dot(yi, yi) - one).mag())
-        .max(dot(xi, yi).mag());
-    let eps = round_up(3.0 * eta);
-    #[allow(clippy::neg_cmp_op_on_partial_ord)] // refuses NaN too
-    if !(eps < 1.0) {
-        return Err(SolidError::invalid_input(
-            OP,
-            "the placement is a rotation and a translation",
-        ));
-    }
-    Ok(eps)
-}
+fn motion_deviation(rotate_n_move: &Axis2Placement) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// The bound of a net within `bound` of an offset by `distance` after both move by
 /// `rotate_n_move` after the uniform scale `f` ([`OffsetDefinition::transform`]):
@@ -186,15 +126,7 @@ pub(crate) fn moved_offset_bound(
     bound: f64,
     distance: f64,
     rounding: f64,
-) -> Result<f64> {
-    let eps = motion_deviation(rotate_n_move)?;
-    let bound =
-        round_up(f * bound * (1.0 + eps) + f * distance.abs() * 3.0 * eps / (1.0 - eps) + rounding);
-    if !bound.is_finite() {
-        return Err(SolidError::invalid_input(OP, "the moved bound is finite"));
-    }
-    Ok(bound)
-}
+) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// An offset sheet's definition: the base `S`, the distance `d` along its NURB normal, and
 /// the certified bound of the net from `S + d n` (module docs).
@@ -220,24 +152,7 @@ impl OffsetDefinition {
     /// # Errors
     ///
     /// `InvalidInput` for a distance not finite or a bound not finite and non-negative.
-    pub fn new(base: Surface, distance: f64, bound: f64) -> Result<Self> {
-        if !distance.is_finite() {
-            return Err(SolidError::invalid_input(OP, "the distance is finite"));
-        }
-        if !(bound.is_finite() && bound >= 0.0) {
-            return Err(SolidError::invalid_input(
-                OP,
-                "the bound is finite and non-negative",
-            ));
-        }
-        Ok(Self {
-            base,
-            distance,
-            bound,
-            map: OffsetMap::default(),
-            uncertified: false,
-        })
-    }
+    pub fn new(base: Surface, distance: f64, bound: f64) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// Whether the net was built with "Certify geometry" off: its bound is a sampled
     /// estimate, not proved ([`OffsetDefinition::prove_in_place`] proves it).
@@ -257,23 +172,7 @@ impl OffsetDefinition {
     ///
     /// A cancel and an empty fuel tank; every other failure of the proof is
     /// [`Proof::NotProved`].
-    pub fn prove_in_place(&mut self, k: &Kernel, net: &BSplineSurface) -> Result<Proof> {
-        let proved = match self.recertify(k, net) {
-            Ok(b) => b,
-            Err(e) if e.is_cancelled() || e.is_out_of_fuel() => return Err(e),
-            Err(_) => return Ok(Proof::NotProved),
-        };
-        if proved <= self.bound {
-            self.uncertified = false;
-            return Ok(Proof::Proved(proved));
-        }
-        if proved <= UNCERTIFIED_CEILING * self.bound {
-            self.bound = proved;
-            self.uncertified = false;
-            return Ok(Proof::Rebounded(proved));
-        }
-        Ok(Proof::NotProved)
-    }
+    pub fn prove_in_place(&mut self, k: &Kernel, net: &BSplineSurface) -> Result<Proof> { panic!("not supported in this build (Molding)") }
 
     /// The base.
     #[must_use]
@@ -299,13 +198,7 @@ impl OffsetDefinition {
     /// # Errors
     ///
     /// Those of [`OffsetDefinition::evaluate_definition_partials`].
-    pub fn evaluate_definition(&self, k: &Kernel, uv: Point2) -> Result<Point3> {
-        self.evaluate_definition_partials(k, uv, 0, 0)?
-            .first()
-            .and_then(|row| row.first())
-            .copied()
-            .ok_or_else(|| SolidError::invalid_input(OP, "the definition gave no point"))
-    }
+    pub fn evaluate_definition(&self, k: &Kernel, uv: Point2) -> Result<Point3> { panic!("not supported in this build (Molding)") }
 
     /// The definition's point and partials at the net's `uv`, `D[i][j]` taken `i` times in
     /// the net's u and `j` times in its v, `i <= highest_u_deriv`, `j <= highest_v_deriv`
@@ -324,15 +217,7 @@ impl OffsetDefinition {
         uv: Point2,
         highest_u_deriv: usize,
         highest_v_deriv: usize,
-    ) -> Result<Vec<Vec<Vec3>>> {
-        self.partials_on(
-            k,
-            uv,
-            highest_u_deriv,
-            highest_v_deriv,
-            EvaluateFlags::default(),
-        )
-    }
+    ) -> Result<Vec<Vec<Vec3>>> { panic!("not supported in this build (Molding)") }
 
     fn partials_on(
         &self,
@@ -341,40 +226,7 @@ impl OffsetDefinition {
         highest_u_deriv: usize,
         highest_v_deriv: usize,
         base_flags: EvaluateFlags,
-    ) -> Result<Vec<Vec<Vec3>>> {
-        if highest_u_deriv > MAX_PARTIAL_ORDER || highest_v_deriv > MAX_PARTIAL_ORDER {
-            return Err(SolidError::invalid_input(
-                OP,
-                "an offset's definition gives partials to order three",
-            ));
-        }
-        let swapped = self.map.swapped;
-        let (pu, pv) = if swapped {
-            (highest_v_deriv, highest_u_deriv)
-        } else {
-            (highest_u_deriv, highest_v_deriv)
-        };
-        // (a rational base's partials do not vanish past its degrees: every order is the
-        // base's own, rational, evaluation)
-        let base = self
-            .base
-            .evaluate(k, self.map.base_uv(uv), pu + 1, pv + 1, base_flags)?;
-        let o = offset_partials(&base, self.distance, (pu, pv))?;
-        let [b0, b1] = self.map.b;
-        let power = |x: f64, n: usize| (0..n).fold(1.0, |acc, _| acc * x);
-        (0..=highest_u_deriv)
-            .map(|i| {
-                (0..=highest_v_deriv)
-                    .map(|j| {
-                        let (p, q) = if swapped { (j, i) } else { (i, j) };
-                        o.get(p * (pv + 1) + q)
-                            .map(|x| *x * (power(b0, p) * power(b1, q)))
-                            .ok_or_else(|| SolidError::invalid_input(OP, "a missing partial"))
-                    })
-                    .collect()
-            })
-            .collect()
-    }
+    ) -> Result<Vec<Vec<Vec3>>> { panic!("not supported in this build (Molding)") }
 
     /// Whether the definition follows a motion of its net by `scale`: under a rigid motion
     /// and a uniform positive scale only, the rule a sweep's follows
@@ -404,28 +256,7 @@ impl OffsetDefinition {
         rotate_n_move: &Axis2Placement,
         scale: Option<Vec3>,
         depth: usize,
-    ) -> Result<()> {
-        if !Self::follows(scale) {
-            return Err(SolidError::invalid_input(
-                OP,
-                "an offset's definition moves rigidly or by a uniform scale",
-            ));
-        }
-        let f = scale.map_or(1.0, |s| s.x);
-        // (a placement too far from a rotation refuses before the base moves)
-        motion_deviation(rotate_n_move)?;
-        let mut base = self.base.clone();
-        base.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
-        let rounding = match base.kind() {
-            SurfaceKind::BSpline(net) => transform_rounding(net)?,
-            _ => 0.0,
-        };
-        let bound = moved_offset_bound(rotate_n_move, f, self.bound, self.distance, rounding)?;
-        self.base = base;
-        self.distance *= f;
-        self.bound = bound;
-        Ok(())
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// Adds the rounding of moving the net `net` (already moved) to the bound, as a moved
     /// sweep's ([`ProceduralSweep::add_motion_rounding`]).
@@ -444,20 +275,7 @@ impl OffsetDefinition {
     /// # Errors
     ///
     /// `InvalidInput` for a base without a NURBS form; those of making it and of reading it.
-    pub fn to_record(&self, k: &Kernel) -> Result<OffsetDefinitionRecord> {
-        let base = as_b_spline(k, &self.base)?
-            .ok_or_else(|| SolidError::invalid_input(OP, "an offset's base has a NURBS form"))?;
-        Ok(OffsetDefinitionRecord {
-            base: surface_record(&base)?,
-            distance: self.distance,
-            bound: self.bound,
-            map: ParameterMapRecord {
-                a: self.map.a,
-                b: self.map.b,
-                swapped: self.map.swapped,
-            },
-        })
-    }
+    pub fn to_record(&self, k: &Kernel) -> Result<OffsetDefinitionRecord> { panic!("not supported in this build (Molding)") }
 
     /// The definition a record holds, exactly: the base as its stored numbers, the distance,
     /// the bound and the map. Not checked against a net: [`OffsetDefinition::recertify`]
@@ -468,30 +286,7 @@ impl OffsetDefinition {
     /// `InvalidInput` for a record its structural check refuses
     /// ([`OffsetDefinitionRecord::validate`]) or a map that is singular; those of the base's
     /// NURBS and of [`OffsetDefinition::new`].
-    pub fn from_record(_k: &Kernel, rec: &OffsetDefinitionRecord) -> Result<Self> {
-        rec.validate()
-            .map_err(|e| SolidError::invalid_input(OP, e.reason))?;
-        if rec.distance == 0.0 {
-            return Err(SolidError::invalid_input(
-                OP,
-                "an offset by zero is its base",
-            ));
-        }
-        if rec.map.b.contains(&0.0) {
-            return Err(SolidError::invalid_input(
-                OP,
-                "an offset's map is not singular",
-            ));
-        }
-        let base = Surface::from(surface_of(&rec.base)?);
-        let mut def = Self::new(base, rec.distance, rec.bound)?;
-        def.map = OffsetMap {
-            a: rec.map.a,
-            b: rec.map.b,
-            swapped: rec.map.swapped,
-        };
-        Ok(def)
-    }
+    pub fn from_record(_k: &Kernel, rec: &OffsetDefinitionRecord) -> Result<Self> { panic!("not supported in this build (Molding)") }
 
     /// The distance the net `net` (a net as written or read back) is proved within of this
     /// definition: the bound of `net` over its own domain, whatever piece or basis of the certified
@@ -521,184 +316,11 @@ impl OffsetDefinition {
         surface: &Surface,
         setback: f64,
         tolerance: f64,
-    ) -> Result<Option<Surface>> {
-        use crate::nurbs::b_spline_surface::p1::SurfParamType;
-        use crate::nurbs::knots::Side;
-        use crate::nurbs::math::{CPoint, NOW};
-        use crate::surface::surf_of_extrusion::SurfOfExtrusion;
-
-        let (SurfaceKind::BSpline(base), SurfaceKind::BSpline(sheet)) =
-            (self.base.kind(), surface.kind())
-        else {
-            return Ok(None);
-        };
-        let base_u = base.degree(SurfParamType::V) == 1;
-        let along_u = base_u != self.map.swapped;
-        let uv = |s, t| {
-            if along_u {
-                Point2::new(s, t)
-            } else {
-                Point2::new(t, s)
-            }
-        };
-        let Some(net) = sheet.gw_nurb() else {
-            return Ok(None);
-        };
-        let mut breaks = if along_u {
-            net.u_knots()
-        } else {
-            net.v_knots()
-        }
-        .to_vec();
-        breaks.dedup();
-        let ([s0, s1], [t0, t1]) = {
-            let dom = sheet.natural_uv_domain();
-            let u = [dom.min().x, dom.max().x];
-            let v = [dom.min().y, dom.max().y];
-            if along_u {
-                (u, v)
-            } else {
-                (v, u)
-            }
-        };
-        let mid = 0.5 * (t0 + t1);
-        let normal = |s| {
-            surface
-                .evaluate_normal(k, uv(s, mid), Side::Left, Side::Left)?
-                .unitize()
-        };
-        let jet = |s, after: bool| -> Result<(Point3, Vec3)> {
-            // Evaluate on the piece inside this span, including under a reversed map.
-            let [u_scale, v_scale] = self.map.b;
-            let forwards = (if base_u { u_scale } else { v_scale }) > 0.0;
-            let side = if after == forwards {
-                Side::Left
-            } else {
-                Side::Right
-            };
-            let mut flags = EvaluateFlags::default();
-            if base_u {
-                flags.u_side = side;
-            } else {
-                flags.v_side = side;
-            }
-            let (du, dv) = (usize::from(along_u), usize::from(!along_u));
-            let derivatives = self.partials_on(k, uv(s, t0), du, dv, flags)?;
-            let entry = |i: usize, j: usize| {
-                derivatives
-                    .get(i)
-                    .and_then(|r| r.get(j))
-                    .copied()
-                    .ok_or_else(|| {
-                        SolidError::invalid_input(OP, "the offset section gave no derivative")
-                    })
-            };
-            Ok((entry(0, 0)?, entry(du, dv)?))
-        };
-        // Only select a replacement when the exact extrusion has a smooth closed
-        // seam and the fitted wall's different end normals would split its rail.
-        let select_seam = || -> Result<Option<Point3>> {
-            if SurfOfExtrusion::is_nurb_surface_surf_of_extrusion(k, base, 1.0)?.is_none() {
-                return Ok(None);
-            }
-            // The section builder identifies its first and last station at its solve
-            // precision (GnSectionFsg::build), even within the body's zone.
-            let station_tol = 1.0e-9 * surface.evaluate_point(k, uv(s0, mid))?.length().max(1.0);
-            if normal(s0)?.distance(normal(s1)?) * setback.abs() <= tolerance.min(station_tol) {
-                return Ok(None);
-            }
-            let (first, tangent) = jet(s0, true)?;
-            let (last, end_tangent) = jet(s1, false)?;
-            // A crease has two true rail ends.
-            let closed = first.distance(last) <= 128.0 * f64::EPSILON * (1.0 + first.length())
-                && tangent.unitize()?.distance(end_tangent.unitize()?) <= 128.0 * f64::EPSILON;
-            Ok(closed.then_some(first))
-        };
-        let Some(first) = crate::error::ignored(select_seam())?.flatten() else {
-            return Ok(None);
-        };
-        let sweep = self.evaluate_definition(k, uv(s0, t1))? - first;
-        let row = |p: Vec3| {
-            (0..4)
-                .map(|j| {
-                    let q = p + sweep * (f64::from(j) / 3.0);
-                    CPoint::new(q.x, q.y, q.z, NOW)
-                })
-                .collect::<Vec<_>>()
-        };
-        // The sheet certificate already bounded this subdivision. A finer Hermite
-        // interpolant may be needed to meet that same bound.
-        let initial_stations = breaks.len();
-        let not_certified = |stations: usize| {
-            SolidError::blend(
-                OP,
-                crate::error::blend::BlendFailure::NotCertified {
-                    halvings: stations.saturating_sub(initial_stations),
-                    stations,
-                },
-            )
-        };
-        // a sheet built with "Certify geometry" off states a sampled bound: the replacement is
-        // held to what the sheet itself proves, as a certified sheet's stated bound is that proof
-        let limit = if self.uncertified {
-            self.bound.max(self.recertify(k, sheet)?)
-        } else {
-            self.bound
-        };
-        let max_spans = crate::offset::construction::sheets::MAX_SPANS;
-        while breaks.len() <= max_spans + 1 {
-            let mut rows = vec![row(first)];
-            let mut knots = vec![s0; 4];
-            for pair in breaks.windows(2) {
-                k.check_cancelled(OP)?;
-                let &[a, b] = pair else { continue };
-                let (pa, da) = jet(a, true)?;
-                let (pb, db) = jet(b, false)?;
-                let h = (b - a) / 3.0;
-                rows.extend([row(pa + da * h), row(pb - db * h), row(pb)]);
-                knots.extend([b; 3]);
-            }
-            knots.push(s1);
-            let mut g = Nurb::new(rows, 3, 3, knots, vec![t0, t0, t0, t0, t1, t1, t1, t1])?;
-            if !along_u {
-                g.swap_uv();
-            }
-            let candidate = BSplineSurface::from_nurb(g, false);
-            if self.recertify(k, &candidate)? <= limit {
-                let mut support = Surface::from(candidate);
-                support.set_offset_definition(self.clone());
-                return Ok(Some(support));
-            }
-            if breaks.len() > max_spans / 2 + 1 {
-                break;
-            }
-            let mut finer = vec![s0];
-            for pair in breaks.windows(2) {
-                if let &[a, b] = pair {
-                    let middle = 0.5 * (a + b);
-                    if !(middle > a && middle < b) {
-                        return Err(not_certified(breaks.len()));
-                    }
-                    finer.extend([middle, b]);
-                }
-            }
-            breaks = finer;
-        }
-        Err(not_certified(breaks.len()))
-    }
+    ) -> Result<Option<Surface>> { panic!("not supported in this build (Molding)") }
 
     /// The net's parameter in `u` (or v) became `w'` with `w = alpha + beta w'` (a reversal
     /// or reparametrisation of the net): the map follows.
-    pub(crate) fn reparametrize_map(&mut self, u: bool, alpha: f64, beta: f64) {
-        // the net's u reaches the base's first parameter unless swapped
-        let idx = usize::from(u == self.map.swapped);
-        if let (Some(a), Some(&b)) = (self.map.a.get_mut(idx), self.map.b.get(idx)) {
-            *a += b * alpha;
-        }
-        if let Some(b) = self.map.b.get_mut(idx) {
-            *b *= beta;
-        }
-    }
+    pub(crate) fn reparametrize_map(&mut self, u: bool, alpha: f64, beta: f64) { panic!("not supported in this build (Molding)") }
 
     /// The net's u and v swapped: the map follows.
     pub(crate) fn swap_map(&mut self) {
@@ -719,14 +341,7 @@ fn proved_net_bound(
     net: &BSplineSurface,
     map: &OffsetMap,
     d: f64,
-) -> Result<f64> {
-    let no_form = || SolidError::invalid_input(OP, "a net without a NURBS form");
-    let base = as_b_spline(k, base)?
-        .ok_or_else(|| SolidError::invalid_input(OP, "an offset's base has a NURBS form"))?;
-    let s = base.gw_nurb().ok_or_else(no_form)?;
-    let (g, oriented) = map.oriented(net.gw_nurb().ok_or_else(no_form)?)?;
-    offset_net_bound(k, s, &g, oriented, d)
-}
+) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// The bound a fresh certified sheet is stored with: the distance its net `net` proves from the
 /// offset of `base` by `d`, at the base's own parameters (the identity map).
@@ -744,13 +359,7 @@ pub fn sheet_bound(k: &Kernel, base: &Surface, net: &BSplineSurface, d: f64) -> 
 pub const MAX_PARTIAL_ORDER: usize = MAX_DERIVATIVE - 1;
 
 /// `C(n, k)`, `k <= n <= MAX_PARTIAL_ORDER + 1`: exact as a double.
-fn binomial(n: usize, k: usize) -> f64 {
-    (0..k).fold(1.0, |acc, i| {
-        #[allow(clippy::cast_precision_loss)] // n and i are at most MAX_PARTIAL_ORDER + 1
-        let (num, den) = ((n - i) as f64, (i + 1) as f64);
-        acc * num / den
-    })
-}
+fn binomial(n: usize, k: usize) -> f64 { panic!("not supported in this build (Molding)") }
 
 /// The partials of `O = S + d n` at one point, `n = N / L`, `N = S_u x S_v`, `L = |N|`,
 /// to orders `(pu, pv)`, flat with `[p][q]` at `p (pv + 1) + q`, from the base's partials
@@ -766,68 +375,7 @@ fn binomial(n: usize, k: usize) -> f64 {
 ///
 /// `InvalidInput` for missing partials; `Degenerate` where `N` vanishes (or is not a
 /// number).
-fn offset_partials(s: &[Vec<Vec3>], d: f64, (pu, pv): (usize, usize)) -> Result<Vec<Vec3>> {
-    let short = || SolidError::invalid_input(OP, "the base gave too few partials");
-    let sd = |i: usize, j: usize| s.get(i).and_then(|r| r.get(j)).copied().ok_or_else(short);
-    let at = |v: &[Vec3], p: usize, q: usize| v.get(p * (pv + 1) + q).copied().ok_or_else(short);
-    let at1 = |v: &[f64], p: usize, q: usize| v.get(p * (pv + 1) + q).copied().ok_or_else(short);
-    let mut nn: Vec<Vec3> = Vec::new();
-    let mut ll: Vec<f64> = Vec::new();
-    let mut un: Vec<Vec3> = Vec::new();
-    let mut out: Vec<Vec3> = Vec::new();
-    let mut l0 = 0.0;
-    for p in 0..=pu {
-        for q in 0..=pv {
-            let mut n_pq = Vec3::ZERO;
-            for a in 0..=p {
-                for c in 0..=q {
-                    let w = binomial(p, a) * binomial(q, c);
-                    n_pq += sd(a + 1, c)?.cross(sd(p - a, q - c + 1)?) * w;
-                }
-            }
-            nn.push(n_pq);
-            // (N.N)^(p,q) and the sum over the lower partials of L
-            let mut m = 0.0;
-            let mut l_sum = 0.0;
-            for a in 0..=p {
-                for c in 0..=q {
-                    let w = binomial(p, a) * binomial(q, c);
-                    m += w * at(&nn, a, c)?.dot(at(&nn, p - a, q - c)?);
-                    if (a, c) != (0, 0) && (a, c) != (p, q) {
-                        l_sum += w * at1(&ll, a, c)? * at1(&ll, p - a, q - c)?;
-                    }
-                }
-            }
-            if (p, q) == (0, 0) {
-                l0 = m.sqrt();
-                #[allow(clippy::neg_cmp_op_on_partial_ord)] // refuses NaN too
-                if !(l0 > 0.0) {
-                    return Err(SolidError::Degenerate {
-                        operation: OP,
-                        entity: None,
-                    });
-                }
-                ll.push(l0);
-            } else {
-                ll.push((m - l_sum) / (2.0 * l0));
-            }
-            // the sum over the lower partials of n, L^(p,q) now among them
-            let mut n_sum = Vec3::ZERO;
-            for a in 0..=p {
-                for c in 0..=q {
-                    if (a, c) != (0, 0) {
-                        let w = binomial(p, a) * binomial(q, c);
-                        n_sum += at(&un, p - a, q - c)? * (w * at1(&ll, a, c)?);
-                    }
-                }
-            }
-            let n_unit = (n_pq - n_sum) / l0;
-            un.push(n_unit);
-            out.push(sd(p, q)? + n_unit * d);
-        }
-    }
-    Ok(out)
-}
+fn offset_partials(s: &[Vec<Vec3>], d: f64, (pu, pv): (usize, usize)) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
 /// The surface of a certified sheet: `net` (the bicubic `G` over `base`'s parameters), its
 /// definition the offset of `base` by `distance` within `bound` kept
@@ -841,12 +389,7 @@ pub fn certified_sheet_surface(
     base: Surface,
     distance: f64,
     bound: f64,
-) -> Result<Surface> {
-    let definition = OffsetDefinition::new(base, distance, bound)?;
-    let mut surface = Surface::from(BSplineSurface::from_nurb(net, false));
-    surface.set_offset_definition(definition);
-    Ok(surface)
-}
+) -> Result<Surface> { panic!("not supported in this build (Molding)") }
 
 /// [`certified_sheet_surface`] for a sheet built with "Certify geometry" off
 /// ([`crate::offset::construction::sheets::sampled_offset`]): `bound` is its sampled
@@ -860,13 +403,7 @@ pub fn sampled_sheet_surface(
     base: Surface,
     distance: f64,
     bound: f64,
-) -> Result<Surface> {
-    let mut definition = OffsetDefinition::new(base, distance, bound)?;
-    definition.uncertified = true;
-    let mut surface = Surface::from(BSplineSurface::from_nurb(net, false));
-    surface.set_offset_definition(definition);
-    Ok(surface)
-}
+) -> Result<Surface> { panic!("not supported in this build (Molding)") }
 
 /// Marks `definition` as built with "Certify geometry" off: its stated bound taken as it is,
 /// not proved (a record's face the caller names so, `adopt_unchecked_definitions`).

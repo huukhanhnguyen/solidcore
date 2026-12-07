@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The certificates of an order-2 setback fill at a corner of any convexity mix (owner,
 //! 2026-11-13: the G2 mixed corner is a Setback whose saddle carries a certificate; not the
 //! fork's, which sets back only corners of one convexity).
@@ -47,32 +50,10 @@ use crate::math::{Point3, Vec3};
 const OP: &str = "blend::blend_setback::saddle";
 
 /// `d . (a x b)` of two polynomial vectors.
-fn cross_dot(d: Vec3, a: [&Tensor; 3], b: [&Tensor; 3]) -> Result<Tensor> {
-    let [ax, ay, az] = a;
-    let [bx, by, bz] = b;
-    let minus = |p: &Tensor, q: &Tensor, r: &Tensor, s: &Tensor| -> Result<Tensor> {
-        t_axpy(&t_mul_fast(p, q)?, -1.0, &t_mul_fast(r, s)?)
-    };
-    let x = minus(ay, bz, az, by)?;
-    let y = minus(az, bx, ax, bz)?;
-    let z = minus(ax, by, ay, bx)?;
-    let s = t_axpy(&t_make(0, 0), d.x, &x)?;
-    let s = t_axpy(&s, d.y, &y)?;
-    t_axpy(&s, d.z, &z)
-}
+fn cross_dot(d: Vec3, a: [&Tensor; 3], b: [&Tensor; 3]) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `E`, of the sign of `(S_u x S_v) . d` over the net (module docs).
-fn normal_along(net: &Net, d: Vec3) -> Result<Tensor> {
-    let [x, y, z, w] = comps(net)?;
-    let (xu, yu, zu, wu) = (t_du(&x)?, t_du(&y)?, t_du(&z)?, t_du(&w)?);
-    let (xv, yv, zv, wv) = (t_dv(&x)?, t_dv(&y)?, t_dv(&z)?, t_dv(&w)?);
-    let uv = cross_dot(d, [&xu, &yu, &zu], [&xv, &yv, &zv])?;
-    let xu_side = cross_dot(d, [&x, &y, &z], [&xu, &yu, &zu])?;
-    let xv_side = cross_dot(d, [&xv, &yv, &zv], [&x, &y, &z])?;
-    let s = t_mul_fast(&w, &uv)?;
-    let s = t_axpy(&s, 1.0, &t_mul_fast(&wv, &xu_side)?)?;
-    t_axpy(&s, 1.0, &t_mul_fast(&wu, &xv_side)?)
-}
+fn normal_along(net: &Net, d: Vec3) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `t - c`, c a constant.
 fn less(t: &Tensor, c: f64) -> Result<Tensor> {
@@ -87,24 +68,7 @@ fn less(t: &Tensor, c: f64) -> Result<Tensor> {
 ///
 /// # Errors
 /// [`crate::error::SolidError`] of the Bernstein arithmetic (a malformed net).
-pub(super) fn certified_side(net: &Net, d: Vec3) -> Result<f64> {
-    let e = normal_along(net, d)?;
-    let margin = 1.0e-9 * t_scale(&e);
-    if !(margin > 0.0) {
-        return Ok(0.0);
-    }
-    if t_nonneg(&less(&e, margin)?, 0.0, GRAPH_DEPTH)? == 1 {
-        return Ok(1.0);
-    }
-    let mut neg = e;
-    for x in &mut neg.c {
-        *x = -*x;
-    }
-    if t_nonneg(&less(&neg, margin)?, 0.0, GRAPH_DEPTH)? == 1 {
-        return Ok(-1.0);
-    }
-    Ok(0.0)
-}
+pub(super) fn certified_side(net: &Net, d: Vec3) -> Result<f64> { panic!("not supported in this build (Molding)") }
 
 /// The sign of `x`: 1, -1, or 0 (zero or not a number).
 fn sign(x: f64) -> f64 {
@@ -120,15 +84,7 @@ fn sign(x: f64) -> f64 {
 /// The homogeneous form `sign ((X - P w) x t) . n + tol w` of the net: the side of the line
 /// through P along t in the plane of normal n, `sign` turning it positive on the side asked,
 /// widened by `tol`.
-fn line_side(net: &Net, p: Point3, t: Vec3, n: Vec3, sign: f64, tol: f64) -> Tensor {
-    let mut f = t_make(net.p, net.q);
-    for (fi, h) in f.c.iter_mut().zip(&net.pts) {
-        let w = h[3];
-        let rel = Vec3::new(h[0] - p.x * w, h[1] - p.y * w, h[2] - p.z * w);
-        *fi = sign * rel.cross(t).dot(n) + tol * w;
-    }
-    f
-}
+fn line_side(net: &Net, p: Point3, t: Vec3, n: Vec3, sign: f64, tol: f64) -> Tensor { panic!("not supported in this build (Molding)") }
 
 /// Whether every coefficient is at least 0 (`strict`: above 0).
 fn all_at_least(t: &Tensor, strict: bool) -> bool {
@@ -167,123 +123,7 @@ pub(super) fn clear_of_kept_face(
     face: &Face,
     vertex: Point3,
     tol: f64,
-) -> Result<bool> {
-    let n = nets.len() / 2;
-    if n < 3 || nets.len() != 2 * n || m >= n {
-        return Ok(false);
-    }
-    // the round before face m in the cycle (n >= 3)
-    let prev = if m == 0 { n - 1 } else { m - 1 };
-    let after = el_ref(nets, m)?;
-    let before = el_ref(nets, prev)?;
-    let nrm = face.normal;
-    let side = |p: Point3, t: Vec3, x: Point3| (x - p).cross(t).dot(nrm);
-    // the rails: lines along the spring curve's ends (tangent to them there)
-    let (pa, ta, _) = first(after, 0.0, 0.0)?;
-    let (pb, tb, _) = first(before, 0.0, 1.0)?;
-    let (sa, sb) = (sign(side(pa, ta, vertex)), sign(side(pb, tb, vertex)));
-    // the base point and the spring curve's tangent there
-    let (pc, tc, _) = first(after, 1.0, 0.0)?;
-    let sc = sign(side(pc, tc, vertex));
-    // the hole's side across each spring half, from its middle toward the vertex
-    let (qa, ua, _) = first(after, 0.5, 0.0)?;
-    let (qb, ub, _) = first(before, 0.5, 1.0)?;
-    let ha = sign(ua.cross(vertex - qa).dot(nrm));
-    // patch m - 1's side v = 1: the hole lies toward -v
-    let hb = -sign(ub.cross(vertex - qb).dot(nrm));
-    if sa == 0.0 || sb == 0.0 || sc == 0.0 || ha == 0.0 || hb == 0.0 {
-        return Ok(false);
-    }
-    // the face's angle at the vertex is reflex where the other rail's end lies on the
-    // vertex's side of this one: its kept part then lies past either rail, else past both
-    let reflex = sa * side(pa, ta, pb) > 0.0;
-
-    for (i, net) in nets.iter().enumerate() {
-        let spring = if i == m {
-            Some((ha, true))
-        } else if i == prev {
-            Some((hb, false))
-        } else {
-            None
-        };
-        let cross = match spring {
-            Some((h, _)) => {
-                let mut e = normal_along(net, nrm)?;
-                for x in &mut e.c {
-                    *x *= h;
-                }
-                Some(e)
-            }
-            None => None,
-        };
-        let mut stack = vec![Piece {
-            lines: [
-                line_side(net, pa, ta, nrm, sa, tol),
-                line_side(net, pb, tb, nrm, sb, tol),
-                line_side(net, pc, tc, nrm, sc, tol),
-            ],
-            cross,
-            at_spring: spring.is_some(),
-            at_base: i == n + m,
-            depth: GRAPH_DEPTH,
-        }];
-        // the spring half's side: v = 0 of patch m, v = 1 of patch m - 1
-        let low_v = spring.is_some_and(|(_, low)| low);
-        while let Some(piece) = stack.pop() {
-            k.check_cancelled(OP)?;
-            let [la, lb, lc] = &piece.lines;
-            let rails = if reflex {
-                all_at_least(la, false) && all_at_least(lb, false)
-            } else {
-                all_at_least(la, false) || all_at_least(lb, false)
-            };
-            let beside =
-                piece.at_spring && piece.cross.as_ref().is_some_and(|e| all_at_least(e, true));
-            let tangent = piece.at_base && all_at_least(lc, false);
-            if rails || beside || tangent {
-                continue;
-            }
-            if piece.depth == 0 {
-                return Ok(false);
-            }
-            // halved each way: u first, then v
-            let mut halves_u: [Vec<Tensor>; 2] = [Vec::new(), Vec::new()];
-            let mut all: Vec<&Tensor> = piece.lines.iter().collect();
-            if let Some(e) = piece.cross.as_ref() {
-                all.push(e);
-            }
-            for t in &all {
-                let (lo, hi) = t_split(t, 0)?;
-                el_mut_vec(&mut halves_u, 0)?.push(lo);
-                el_mut_vec(&mut halves_u, 1)?.push(hi);
-            }
-            for (hu, tensors) in halves_u.iter().enumerate() {
-                let mut halves_v: [Vec<Tensor>; 2] = [Vec::new(), Vec::new()];
-                for t in tensors {
-                    let (lo, hi) = t_split(t, 1)?;
-                    el_mut_vec(&mut halves_v, 0)?.push(lo);
-                    el_mut_vec(&mut halves_v, 1)?.push(hi);
-                }
-                for (hv, parts) in halves_v.into_iter().enumerate() {
-                    let mut parts = parts.into_iter();
-                    let (Some(a), Some(b), Some(c)) = (parts.next(), parts.next(), parts.next())
-                    else {
-                        return Err(super::past_table());
-                    };
-                    let cross = parts.next();
-                    stack.push(Piece {
-                        lines: [a, b, c],
-                        cross,
-                        at_spring: piece.at_spring && (hv == 0) == low_v,
-                        at_base: piece.at_base && hu == 1 && hv == 1,
-                        depth: piece.depth - 1,
-                    });
-                }
-            }
-        }
-    }
-    Ok(true)
-}
+) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
 /// The vector at `i` of a pair, mutably.
 fn el_mut_vec(v: &mut [Vec<Tensor>; 2], i: usize) -> Result<&mut Vec<Tensor>> {

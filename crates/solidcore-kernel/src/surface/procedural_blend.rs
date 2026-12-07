@@ -1,3 +1,5 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): this file was edited at the places marked
+// `Not upstream (Molding)`. The original file is in the upstream solidcore repository; see NOTICE.
 //! A blend surface stored as its definition (opt-in, not upstream): the two surfaces the
 //! ball rolls on, its radius or radius law, the section's order and thumbweight rule and
 //! the leader that fixes its parameter. Its net, a certified B-spline approximation, is

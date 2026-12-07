@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! Bivariate Bernstein tools and the convexity certificate of a G1 fill (the fork's
 //! `sm_SbT*`, `sm_SbFundamentals`, `sm_SbAffinePatch`, `sm_SbAffineFundamentals`,
 //! `sm_SbSurface`, `sm_SbCertifiedConvex`; tangency-labs/smlib 590a7f3, 08d4b02, f1d81f4;
@@ -32,24 +35,7 @@ pub(super) fn t_make(p: usize, q: usize) -> Tensor {
 }
 
 /// `sm_SbTAxpy`: `a + s b`, both raised to the larger degrees.
-pub(super) fn t_axpy(a: &Tensor, s: f64, b: &Tensor) -> Result<Tensor> {
-    let p = smax_usize(a.p, b.p);
-    let q = smax_usize(a.q, b.q);
-    let mut sa = if a.p == p && a.q == q {
-        a.clone()
-    } else {
-        tensor_elevate(a, p, q)?
-    };
-    let sb = if b.p == p && b.q == q {
-        b.clone()
-    } else {
-        tensor_elevate(b, p, q)?
-    };
-    for (ai, &bi) in sa.c.iter_mut().zip(&sb.c) {
-        *ai += s * bi;
-    }
-    Ok(sa)
-}
+pub(super) fn t_axpy(a: &Tensor, s: f64, b: &Tensor) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `smos_Max` on sizes.
 fn smax_usize(a: usize, b: usize) -> usize {
@@ -61,84 +47,17 @@ fn smax_usize(a: usize, b: usize) -> usize {
 }
 
 /// `sm_SbTDu`.
-pub(super) fn t_du(a: &Tensor) -> Result<Tensor> {
-    if a.p == 0 {
-        return Ok(t_make(0, a.q));
-    }
-    let mut s = t_make(a.p - 1, a.q);
-    for i in 0..a.p {
-        for j in 0..=a.q {
-            *el_mut(&mut s.c, i * (a.q + 1) + j)? =
-                a.p as f64 * (el(&a.c, (i + 1) * (a.q + 1) + j)? - el(&a.c, i * (a.q + 1) + j)?);
-        }
-    }
-    Ok(s)
-}
+pub(super) fn t_du(a: &Tensor) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTDv`.
-pub(super) fn t_dv(a: &Tensor) -> Result<Tensor> {
-    if a.q == 0 {
-        return Ok(t_make(a.p, 0));
-    }
-    let mut s = t_make(a.p, a.q - 1);
-    for i in 0..=a.p {
-        for j in 0..a.q {
-            *el_mut(&mut s.c, i * a.q + j)? =
-                a.q as f64 * (el(&a.c, i * (a.q + 1) + j + 1)? - el(&a.c, i * (a.q + 1) + j)?);
-        }
-    }
-    Ok(s)
-}
+pub(super) fn t_dv(a: &Tensor) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTSplit`: the halves at `u = 1/2` (`dir` 0) or `v = 1/2` (`dir` 1), by de
 /// Casteljau.
-pub(super) fn t_split(a: &Tensor, dir: u8) -> Result<(Tensor, Tensor)> {
-    let mut lo = a.clone();
-    let mut hi = a.clone();
-    let (n, other) = if dir == 0 { (a.p, a.q) } else { (a.q, a.p) };
-    let mut w = vec![0.0; n + 1];
-    for k in 0..=other {
-        let idx = |i: usize| {
-            if dir == 0 {
-                i * (a.q + 1) + k
-            } else {
-                k * (a.q + 1) + i
-            }
-        };
-        for (i, wi) in w.iter_mut().enumerate() {
-            *wi = el(&a.c, idx(i))?;
-        }
-        for r in 0..=n {
-            *el_mut(&mut lo.c, idx(r))? = el(&w, 0)?;
-            *el_mut(&mut hi.c, idx(n - r))? = el(&w, n - r)?;
-            for i in 0..n - r {
-                let next = el(&w, i + 1)?;
-                let wi = el_mut(&mut w, i)?;
-                *wi = 0.5 * (*wi + next);
-            }
-        }
-    }
-    Ok((lo, hi))
-}
+pub(super) fn t_split(a: &Tensor, dir: u8) -> Result<(Tensor, Tensor)> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTPieces`: the pieces of `a` after `levels` halvings each way, in a fixed order.
-pub(super) fn t_pieces(a: &Tensor, levels: usize) -> Result<Vec<Tensor>> {
-    let mut pieces = vec![a.clone()];
-    for _ in 0..levels {
-        let mut next = Vec::new();
-        for piece in &pieces {
-            let (pa, pb) = t_split(piece, 0)?;
-            let (a0, a1) = t_split(&pa, 1)?;
-            let (b0, b1) = t_split(&pb, 1)?;
-            next.push(a0);
-            next.push(a1);
-            next.push(b0);
-            next.push(b1);
-        }
-        pieces = next;
-    }
-    Ok(pieces)
-}
+pub(super) fn t_pieces(a: &Tensor, levels: usize) -> Result<Vec<Tensor>> { panic!("not supported in this build (Molding)") }
 
 /// The binomial coefficients `C(n, i)` for `i` in `0 ..= n`, each as [`binomial`] gives it,
 /// kept per `n` once asked: the products' scalings read them per coefficient.
@@ -151,17 +70,7 @@ pub(super) struct Binomials {
 
 impl Binomials {
     /// The row `C(n, 0 ..= n)`.
-    fn row(&mut self, n: usize) -> Result<&[f64]> {
-        while self.rows.len() <= n {
-            let m = self.rows.len();
-            let row = (0..=m)
-                .map(|i| binomial(m, i))
-                .collect::<Result<Vec<f64>>>()?;
-            self.evaluations = self.evaluations.saturating_add(row.len());
-            self.rows.push(row);
-        }
-        self.rows.get(n).map(Vec::as_slice).ok_or_else(past_table)
-    }
+    fn row(&mut self, n: usize) -> Result<&[f64]> { panic!("not supported in this build (Molding)") }
 }
 
 /// A polynomial's coefficients scaled by their binomials, `c[i, j] C(p, i) C(q, j)`, as
@@ -173,21 +82,7 @@ pub(super) struct ScaledTensor {
 }
 
 /// `a`'s coefficients scaled by their binomials (`sm_SbTMulFast`'s first step).
-pub(super) fn t_scaled(a: &Tensor, binomials: &mut Binomials) -> Result<ScaledTensor> {
-    let width = a.q + 1;
-    if a.c.len() != (a.p + 1) * width {
-        return Err(past_table());
-    }
-    let bq = binomials.row(a.q)?.to_vec();
-    let bp = binomials.row(a.p)?;
-    let mut c = Vec::new();
-    for (i, &bpi) in bp.iter().enumerate() {
-        for (&x, &bqj) in row(&a.c, i, width)?.iter().zip(&bq) {
-            c.push(x * bpi * bqj);
-        }
-    }
-    Ok(ScaledTensor { p: a.p, q: a.q, c })
-}
+pub(super) fn t_scaled(a: &Tensor, binomials: &mut Binomials) -> Result<ScaledTensor> { panic!("not supported in this build (Molding)") }
 
 /// Row `i` of coefficients `c` stored `width` to a row.
 fn row(c: &[f64], i: usize, width: usize) -> Result<&[f64]> {
@@ -201,35 +96,7 @@ pub(super) fn t_mul_scaled(
     a: &ScaledTensor,
     b: &ScaledTensor,
     binomials: &mut Binomials,
-) -> Result<Tensor> {
-    let mut c = t_make(a.p + b.p, a.q + b.q);
-    let (aw, bw, cw) = (a.q + 1, b.q + 1, c.q + 1);
-    for i in 0..=a.p {
-        for (j, &av) in row(&a.c, i, aw)?.iter().enumerate() {
-            if av == 0.0 {
-                continue;
-            }
-            for k in 0..=b.p {
-                let start = (i + k) * cw + j;
-                let out = c.c.get_mut(start..start + bw).ok_or_else(past_table)?;
-                for (cv, &bv) in out.iter_mut().zip(row(&b.c, k, bw)?) {
-                    *cv += av * bv;
-                }
-            }
-        }
-    }
-    let bq = binomials.row(c.q)?.to_vec();
-    let bp = binomials.row(c.p)?;
-    for (i, &bpi) in bp.iter().enumerate() {
-        let start = i * cw;
-        let out = c.c.get_mut(start..start + cw).ok_or_else(past_table)?;
-        for (x, &bqj) in out.iter_mut().zip(&bq) {
-            let f = bpi * bqj;
-            *x /= f;
-        }
-    }
-    Ok(c)
-}
+) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTMulFast`: `a b`, as `sm_SbTMul` but the binomials taken once: the coefficients
 /// scaled by them, convolved, and unscaled.
@@ -238,11 +105,7 @@ pub(super) fn t_mul_fast(a: &Tensor, b: &Tensor) -> Result<Tensor> {
 }
 
 /// [`t_mul_fast`] with its binomials from `binomials`.
-fn t_mul_with(a: &Tensor, b: &Tensor, binomials: &mut Binomials) -> Result<Tensor> {
-    let sa = t_scaled(a, binomials)?;
-    let sb = t_scaled(b, binomials)?;
-    t_mul_scaled(&sa, &sb, binomials)
-}
+fn t_mul_with(a: &Tensor, b: &Tensor, binomials: &mut Binomials) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTDet3`: the determinant of a 3 x 3 matrix of polynomials.
 pub(super) fn t_det3(m: [[&Tensor; 3]; 3]) -> Result<Tensor> {
@@ -250,62 +113,12 @@ pub(super) fn t_det3(m: [[&Tensor; 3]; 3]) -> Result<Tensor> {
 }
 
 /// [`t_det3`] with its binomials from `binomials`.
-fn t_det3_with(m: [[&Tensor; 3]; 3], binomials: &mut Binomials) -> Result<Tensor> {
-    let mut s = t_make(0, 0);
-    for j in 0..3 {
-        let (j1, j2) = ((j + 1) % 3, (j + 2) % 3);
-        let [r0, r1, r2] = m;
-        let minor = t_axpy(
-            &t_mul_with(el(&r1, j1)?, el(&r2, j2)?, binomials)?,
-            -1.0,
-            &t_mul_with(el(&r1, j2)?, el(&r2, j1)?, binomials)?,
-        )?;
-        s = t_axpy(&s, 1.0, &t_mul_with(el(&r0, j)?, &minor, binomials)?)?;
-    }
-    Ok(s)
-}
+fn t_det3_with(m: [[&Tensor; 3]; 3], binomials: &mut Binomials) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTNonneg`: whether `a >= -eps` on the whole square, certified: 1 (every coefficient
 /// of each piece `>= -eps`, halving each way up to `depth` times), 0 (a corner of a piece, a
 /// value of `a`, below `-eps`), -1 (undecided at that depth).
-pub(super) fn t_nonneg(a: &Tensor, eps: f64, depth: usize) -> Result<i32> {
-    let corners = [
-        el(&a.c, 0)?,
-        el(&a.c, a.q)?,
-        el(&a.c, a.p * (a.q + 1))?,
-        *a.c.last().ok_or_else(past_table)?,
-    ];
-    for corner in corners {
-        if corner < -eps {
-            return Ok(0);
-        }
-    }
-    // std::min_element: the first least by <
-    let mut least = el(&a.c, 0)?;
-    for &x in a.c.iter().skip(1) {
-        if x < least {
-            least = x;
-        }
-    }
-    if least >= -eps {
-        return Ok(1);
-    }
-    if depth == 0 {
-        return Ok(-1);
-    }
-    let (pa, pb) = t_split(a, 0)?;
-    let (a0, a1) = t_split(&pa, 1)?;
-    let (b0, b1) = t_split(&pb, 1)?;
-    let mut result = 1;
-    for piece in [&a0, &a1, &b0, &b1] {
-        let r = t_nonneg(piece, eps, depth - 1)?;
-        if r == 0 {
-            return Ok(0);
-        }
-        result = if r < result { r } else { result };
-    }
-    Ok(result)
-}
+pub(super) fn t_nonneg(a: &Tensor, eps: f64, depth: usize) -> Result<i32> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTScale`: the largest coefficient's size.
 pub(super) fn t_scale(a: &Tensor) -> f64 {
@@ -326,69 +139,17 @@ struct Rows {
     one: [Tensor; 4],
 }
 
-fn rows_of(net: &Net, e: Vec3) -> Result<Rows> {
-    let mk = |c: usize| -> Result<Tensor> {
-        let mut t = t_make(net.p, net.q);
-        for (i, ti) in t.c.iter_mut().enumerate() {
-            *ti = el(el_ref(&net.pts, i)?, c)?;
-        }
-        Ok(t)
-    };
-    let h = [mk(0)?, mk(1)?, mk(2)?, mk(3)?];
-    let hu = [t_du(&h[0])?, t_du(&h[1])?, t_du(&h[2])?, t_du(&h[3])?];
-    let hv = [t_dv(&h[0])?, t_dv(&h[1])?, t_dv(&h[2])?, t_dv(&h[3])?];
-    let huu = [t_du(&hu[0])?, t_du(&hu[1])?, t_du(&hu[2])?, t_du(&hu[3])?];
-    let huv = [t_dv(&hu[0])?, t_dv(&hu[1])?, t_dv(&hu[2])?, t_dv(&hu[3])?];
-    let hvv = [t_dv(&hv[0])?, t_dv(&hv[1])?, t_dv(&hv[2])?, t_dv(&hv[3])?];
-    let constant = |x: f64| Tensor {
-        p: 0,
-        q: 0,
-        c: vec![x],
-    };
-    let one = [constant(e.x), constant(e.y), constant(e.z), constant(0.0)];
-    Ok(Rows {
-        h,
-        hu,
-        hv,
-        hx: [huu, huv, hvv],
-        one,
-    })
-}
+fn rows_of(net: &Net, e: Vec3) -> Result<Rows> { panic!("not supported in this build (Molding)") }
 
 /// The 3 x 3 minor of rows `rows` without column `c`.
 pub(super) fn minor_without<'a>(
     rows: [&'a [Tensor; 4]; 3],
     c: usize,
-) -> Result<[[&'a Tensor; 3]; 3]> {
-    let mut m: [[Option<&Tensor>; 3]; 3] = [[None; 3]; 3];
-    for (r, row) in rows.iter().enumerate() {
-        let mut cc = 0;
-        for (col, t) in row.iter().enumerate() {
-            if col != c {
-                *el_mut(el_mut(&mut m, r)?, cc)? = Some(t);
-                cc += 1;
-            }
-        }
-    }
-    let get = |r: usize, c: usize| -> Result<&'a Tensor> {
-        el(el_ref(&m, r)?, c)?.ok_or_else(past_table)
-    };
-    Ok([
-        [get(0, 0)?, get(0, 1)?, get(0, 2)?],
-        [get(1, 0)?, get(1, 1)?, get(1, 2)?],
-        [get(2, 0)?, get(2, 1)?, get(2, 2)?],
-    ])
-}
+) -> Result<[[&'a Tensor; 3]; 3]> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTDet4`'s minors: the 3 x 3 minors of the first three rows `rows` of a 4 x 4 matrix
 /// of polynomials, column `c` struck out in minor `c`.
-fn det4_minors(rows: [&[Tensor; 4]; 3], binomials: &mut Binomials) -> Result<[Tensor; 4]> {
-    let mut minors: [Tensor; 4] = Default::default();
-    for (c, minor) in minors.iter_mut().enumerate() {
-        *minor = t_det3_with(minor_without(rows, c)?, binomials)?;
-    }
-    Ok(minors)
-}
+fn det4_minors(rows: [&[Tensor; 4]; 3], binomials: &mut Binomials) -> Result<[Tensor; 4]> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbTDet4`: the determinant along its last row `last`, from the minors of its other
 /// rows ([`det4_minors`]): a determinant whose first three rows recur takes their minors
@@ -397,33 +158,13 @@ fn t_det4_along(
     last: &[Tensor; 4],
     minors: &[Tensor; 4],
     binomials: &mut Binomials,
-) -> Result<Tensor> {
-    let mut s = t_make(0, 0);
-    for (c, minor) in minors.iter().enumerate() {
-        let sign = if (3 + c) % 2 == 0 { 1.0 } else { -1.0 };
-        s = t_axpy(&s, sign, &t_mul_with(el_ref(last, c)?, minor, binomials)?)?;
-    }
-    Ok(s)
-}
+) -> Result<Tensor> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbFundamentals`: a homogeneous net's `(x w, y w, z w, w)` curvature determinants:
 /// `l = det(H, Hu, Hv, Huu)`, `m = det(H, Hu, Hv, Huv)`, `n = det(H, Hu, Hv, Hvv)` (each
 /// `-w^4 (Pu x Pv) . P..` for `P = H / w`) and `o = det(H, Hu, Hv, (e, 0))`
 /// (`-w^3 (Pu x Pv) . e`).
-pub(super) fn fundamentals(net: &Net, e: Vec3) -> Result<[Tensor; 4]> {
-    let rows = rows_of(net, e)?;
-    let [huu, huv, hvv] = &rows.hx;
-    let last = [huu, huv, hvv, &rows.one];
-    let mut binomials = Binomials::default();
-    // the minors of H, Hu, Hv, the same for every last row: taken once
-    let minors = det4_minors([&rows.h, &rows.hu, &rows.hv], &mut binomials)?;
-    let mut out: [Tensor; 4] = Default::default();
-    for (slot, row) in out.iter_mut().zip(last) {
-        // along the last row: det = sum_c (-1)^(3 + c) last[c] minor(3, c)
-        *slot = t_det4_along(row, &minors, &mut binomials)?;
-    }
-    Ok(out)
-}
+pub(super) fn fundamentals(net: &Net, e: Vec3) -> Result<[Tensor; 4]> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbAffinePatch`: a patch whose control points move only along one direction e,
 /// linearly in the unknowns: its net is `base + sum_j y_j Z_j (e, 0)`, `Z_j` (`z`, of the
@@ -440,57 +181,11 @@ pub(super) struct AffinePatch {
 }
 
 /// `sm_SbAffineNet`: the patch's net at the unknowns `y`.
-pub(super) fn affine_net(p: &AffinePatch, y: &[f64], e: Vec3) -> Result<Net> {
-    let mut net = p.base.clone();
-    for (k, &ix) in p.index.iter().enumerate() {
-        let yk = el(y, ix)?;
-        if yk == 0.0 {
-            continue;
-        }
-        let zk = el_ref(&p.z, k)?;
-        for (i, pt) in net.pts.iter_mut().enumerate() {
-            let z = yk * el(&zk.c, i)?;
-            pt[0] += z * e.x;
-            pt[1] += z * e.y;
-            pt[2] += z * e.z;
-        }
-    }
-    Ok(net)
-}
+pub(super) fn affine_net(p: &AffinePatch, y: &[f64], e: Vec3) -> Result<Net> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbSurface`: a net's patch as a rational (or polynomial, all weights 1) Bezier surface
 /// over `[0, 1]^2`.
-pub(super) fn net_surface(net: &Net) -> Result<BSplineSurface> {
-    let mut pts = Vec::new();
-    let mut ws = Vec::new();
-    let mut rational = false;
-    for h in &net.pts {
-        if !(h[3] > 0.0) {
-            return Err(corner_step(CornerStep::SetbackPatchWeightNotPositive));
-        }
-        pts.push(euclid(h));
-        ws.push(h[3]);
-        if h[3] != 1.0 {
-            rational = true;
-        }
-    }
-    let um = [net.p + 1, net.p + 1];
-    let vm = [net.q + 1, net.q + 1];
-    let knots = [0.0, 1.0];
-    BSplineSurface::create_canonical(&CanonicalSurfaceData {
-        u_degree: net.p,
-        v_degree: net.q,
-        control_points: &pts,
-        form: BSplineSurfaceForm::Unspecified,
-        u_multiplicities: &um,
-        v_multiplicities: &vm,
-        u_knots: &knots,
-        v_knots: &knots,
-        knot_type: KnotType::Unspecified,
-        weights: if rational { Some(ws.as_slice()) } else { None },
-        uv_domain: None,
-    })
-}
+pub(super) fn net_surface(net: &Net) -> Result<BSplineSurface> { panic!("not supported in this build (Molding)") }
 
 /// What [`affine_fundamentals`] works out.
 pub(super) struct AffineFundamentals {
@@ -519,66 +214,7 @@ fn affine_fundamentals_with(
     p: &AffinePatch,
     e: Vec3,
     binomials: &mut Binomials,
-) -> Result<AffineFundamentals> {
-    let rows = rows_of(&p.base, e)?;
-    let base_minors = det4_minors([&rows.h, &rows.hu, &rows.hv], binomials)?;
-    let o = t_det4_along(&rows.one, &base_minors, binomials)?;
-    // each unknown's share and its first partials, the same for l, m and n: scaled once
-    let mut z_scaled = Vec::new();
-    for zt in &p.z {
-        let (zu, zv) = (t_du(zt)?, t_dv(zt)?);
-        let scaled = [
-            t_scaled(zt, binomials)?,
-            t_scaled(&zu, binomials)?,
-            t_scaled(&zv, binomials)?,
-        ];
-        z_scaled.push((zu, zv, scaled));
-    }
-    let mut q0: [Tensor; 3] = Default::default();
-    let mut qj: [Vec<Tensor>; 3] = Default::default();
-    for k in 0..3 {
-        let hx = el_ref(&rows.hx, k)?;
-        let prows = [&rows.h, &rows.hu, &rows.hv, hx];
-        *el_mut(&mut q0, k)? = t_det4_along(hx, &base_minors, binomials)?;
-        // the cofactors: row r replaced by E (row 3's is o)
-        let mut cof: [Tensor; 4] = Default::default();
-        for r in 0..3 {
-            let mut pr = prows;
-            *el_mut(&mut pr, r)? = &rows.one;
-            let [r0, r1, r2, r3] = pr;
-            let minors = det4_minors([r0, r1, r2], binomials)?;
-            *el_mut(&mut cof, r)? = t_det4_along(r3, &minors, binomials)?;
-        }
-        cof[3] = o.clone();
-        // each cofactor is a factor of every unknown's products: scaled once
-        let mut cof_scaled = Vec::new();
-        for c in &cof {
-            cof_scaled.push(t_scaled(c, binomials)?);
-        }
-        let [c0, c1, c2, c3] = cof_scaled.as_slice() else {
-            return Err(past_table());
-        };
-        let out = el_mut(&mut qj, k)?;
-        out.clear();
-        for (zu, zv, [st, su, sv]) in &z_scaled {
-            let zx = match k {
-                0 => t_du(zu)?,
-                1 => t_dv(zu)?,
-                _ => t_dv(zv)?,
-            };
-            let mut s = t_mul_scaled(st, c0, binomials)?;
-            s = t_axpy(&s, 1.0, &t_mul_scaled(su, c1, binomials)?)?;
-            s = t_axpy(&s, 1.0, &t_mul_scaled(sv, c2, binomials)?)?;
-            s = t_axpy(
-                &s,
-                1.0,
-                &t_mul_scaled(&t_scaled(&zx, binomials)?, c3, binomials)?,
-            )?;
-            out.push(s);
-        }
-    }
-    Ok(AffineFundamentals { q0, qj, o })
-}
+) -> Result<AffineFundamentals> { panic!("not supported in this build (Molding)") }
 
 /// The largest distance from its plane that [`sides_on_planes`] still reads as the
 /// construction's planarity, relative to the control point's scale. The graph
@@ -604,55 +240,7 @@ pub(super) fn sides_on_planes(
     n: usize,
     faces: &[Face],
     cycle_face: &[usize],
-) -> Vec<bool> {
-    let mut on = vec![false; 2 * nets.len()];
-    let mut m = 0;
-    while m < n && m < nets.len() && n <= cycle_face.len() {
-        for e in 0..2 {
-            let Some(&f) = cycle_face.get((m + e) % n) else {
-                continue;
-            };
-            let Some(face) = faces.get(f) else {
-                continue;
-            };
-            let Ok(normal) = face.normal.unitize() else {
-                continue;
-            };
-            let Some(net) = nets.get(m) else {
-                continue;
-            };
-            if net.q < 1 {
-                continue;
-            }
-            let mut is_on = true;
-            'rows: for i in 0..=net.p {
-                for jj in 0..2 {
-                    let j = if e == 0 { jj } else { net.q - jj };
-                    let Some(h) = net.pts.get(i * (net.q + 1) + j) else {
-                        is_on = false;
-                        break 'rows;
-                    };
-                    if !(h[3].abs() > 0.0) {
-                        is_on = false;
-                        break 'rows;
-                    }
-                    let x = Vec3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]);
-                    let d = x - face.point;
-                    let scale = 1.0 + x.length() + face.point.length();
-                    is_on = d.dot(normal).abs() <= PLANE_SIDE_ROUNDING * scale;
-                    if !is_on {
-                        break 'rows;
-                    }
-                }
-            }
-            if let Some(slot) = on.get_mut(2 * m + e) {
-                *slot = is_on;
-            }
-        }
-        m += 1;
-    }
-    on
-}
+) -> Vec<bool> { panic!("not supported in this build (Molding)") }
 
 /// `sm_SbCertifiedConvex`: the fill's shape certified from its nets: on every patch
 /// `o = det(H, Hu, Hv, (e, 0))` of one sign s and `s l`, `s n`, `l n - m^2 >= 0` (each to
@@ -670,55 +258,7 @@ pub(super) fn certified_convex(
     plane_sides: &[bool],
     e: Vec3,
     depth: usize,
-) -> Result<core::result::Result<(), usize>> {
-    for (p, net) in nets.iter().enumerate() {
-        let [mut fl, mut fm, fn_, fo] = fundamentals(net, e)?;
-        for side in 0..2 {
-            if !plane_sides.get(2 * p + side).copied().unwrap_or(false) {
-                continue;
-            }
-            // a side G1 to a plane: N_u = 0 there, so L = -S_u . N_u = 0 and M = -S_v . N_u = 0
-            for t in [&mut fl, &mut fm] {
-                let q = t.q;
-                for i in 0..=t.p {
-                    if let Some(c) = t.c.get_mut(i * (q + 1) + if side == 0 { 0 } else { q }) {
-                        *c = 0.0;
-                    }
-                }
-            }
-        }
-        let d_o = t_scale(&fo);
-        let mut neg_o = fo.clone();
-        for x in &mut neg_o.c {
-            *x = -*x;
-        }
-        let s = if t_nonneg(&fo, 1.0e-12 * d_o, depth)? == 1 {
-            1.0
-        } else if t_nonneg(&neg_o, 1.0e-12 * d_o, depth)? == 1 {
-            -1.0
-        } else {
-            0.0
-        };
-        if s == 0.0 {
-            return Ok(Err(p));
-        }
-        let mut sl = fl.clone();
-        let mut sn = fn_.clone();
-        for x in &mut sl.c {
-            *x *= s;
-        }
-        for x in &mut sn.c {
-            *x *= s;
-        }
-        let disc = t_axpy(&t_mul_fast(&fl, &fn_)?, -1.0, &t_mul_fast(&fm, &fm)?)?;
-        for check in [&sl, &sn, &disc] {
-            if t_nonneg(check, 1.0e-12 * t_scale(check), depth)? != 1 {
-                return Ok(Err(p));
-            }
-        }
-    }
-    Ok(Ok(()))
-}
+) -> Result<core::result::Result<(), usize>> { panic!("not supported in this build (Molding)") }
 
 #[cfg(test)]
 mod tests {

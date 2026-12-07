@@ -1,3 +1,5 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): this file was edited at the places marked
+// `Not upstream (Molding)`. The original file is in the upstream solidcore repository; see NOTICE.
 //! A surface extended past one side of its parameter box by a distance measured across that
 //! side, exactly: [`Surface::extended_by_distance`].
 //!

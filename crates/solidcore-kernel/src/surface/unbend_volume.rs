@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
+// `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
+// volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
 //! The unbend volume `SmUnbendVolume`: a map that flattens the cylindrical shells
 //! about the unbend axis onto planes, like unbending sheet metal (the inverse of the
 //! bend volume).
@@ -233,55 +236,7 @@ impl UnbendVolume {
         mid_dir: Vec3,
         unbend_neutral_dist: f64,
         singularity_tol: f64,
-    ) -> Volume {
-        let mut unbend = Self::from_members(unbend_neutral_dist, singularity_tol);
-
-        // check input - dSingularityTol >= SM_ZONE_TOL_3D
-        if unbend.singularity_tol < ZONE_TOL_3D {
-            unbend.singularity_tol = ZONE_TOL_3D;
-        }
-
-        // check input - Positive Definite UnbendNeutralDistance
-        if unbend_neutral_dist < unbend.singularity_tol {
-            // do the best we can
-            unbend.unbend_neutral_dist = 1.0;
-        }
-
-        // unitize Unbend vectors
-        let (mut unbend_axis, ok1) = unitize(axis);
-        let (mut unbend_mid_dir, ok2) = unitize(mid_dir);
-
-        // check input - nonZero input vectors
-        if !ok1 || !ok2 {
-            // Upstream compares the failed statuses (SM_ERR_INVALID_INPUT) with SM_ERR,
-            // so only its last branch runs: a frame about the (repaired) axis.
-            if let Ok([x, y, _]) = unbend_axis.make_unit_ortho_vectors(None) {
-                unbend_axis = x;
-                unbend_mid_dir = y;
-            }
-        }
-
-        // check input - Unbend vectors must be perpendicular to one another
-        if !unbend_axis.is_perpendicular_to(unbend_mid_dir, EFF_ZERO_DEG) {
-            if unbend_axis.is_parallel_to(unbend_mid_dir, EFF_ZERO_DEG) {
-                // Axis and StartDir don't span a plane - do the best we can
-                if let Ok([x, _, z]) = unbend_mid_dir.make_unit_ortho_vectors(None) {
-                    unbend_mid_dir = x;
-                    unbend_axis = z;
-                }
-            } else {
-                unbend_mid_dir = unbend_axis.cross(unbend_mid_dir.cross(unbend_axis));
-                unbend_mid_dir = unitize(unbend_mid_dir).0;
-            }
-        }
-
-        // set UnbendBinormal perp to both UnbendAxis and UnbendMidDir
-        let unbend_binormal = unbend_axis.cross(unbend_mid_dir);
-
-        // build UnbendCoordinates into m_pOrientMap
-        let orient = Transform::new(center, unbend_mid_dir, unbend_binormal, Some(unbend_axis));
-        Volume::oriented(VolumeKind::Unbend(unbend), Some(orient))
-    }
+    ) -> Volume { panic!("not supported in this build (Molding)") }
 
     /// `m_dUnbendNeutralDist` (`GetUnbendNeutralDist`).
     #[must_use]
@@ -306,23 +261,11 @@ impl UnbendVolume {
     /// comparison with the tolerance comparison, so only `SM_IS_ZERO` of the
     /// singularity tolerances decides.
     #[must_use]
-    pub fn members_eq(&self, other: &Self) -> bool {
-        // (upstream's neutral-distance comparison is overwritten before it is read)
-        is_zero(self.singularity_tol - other.singularity_tol)
-    }
+    pub fn members_eq(&self, other: &Self) -> bool { panic!("not supported in this build (Molding)") }
 
     /// The parameter domain, unbounded in every direction (`GetNaturalParamDomain`).
     #[must_use]
-    pub const fn natural_param_domain(&self) -> Extent3d {
-        Extent3d::from_bounds(
-            -INFINITE_PARAMETER,
-            -INFINITE_PARAMETER,
-            -INFINITE_PARAMETER,
-            INFINITE_PARAMETER,
-            INFINITE_PARAMETER,
-            INFINITE_PARAMETER,
-        )
-    }
+    pub const fn natural_param_domain(&self) -> Extent3d { panic!("not supported in this build (Molding)") }
 
     /// Out-space position and partial derivatives `0..=n` (`n <= 5`) of the parameter
     /// point, `D[u][v][w]` (`Evaluate`): the unbend evaluated directly in the in-space
@@ -340,124 +283,7 @@ impl UnbendVolume {
         param_point: Point3,
         n: usize,
         opts: &EvalOptions,
-    ) -> Result<Vec<Vec3>> {
-        // check input - limit the number of derivatives
-        if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(
-                OP_EVAL,
-                "highest derivative above GW_MAX_DERIV (5)",
-            ));
-        }
-        // (a point within GetLegalMinU of the w axis is only reported upstream)
-        let n1 = n + 1;
-        let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
-
-        // locals
-        let dd = self.unbend_neutral_dist;
-        let du = param_point.x;
-        let dv = param_point.y;
-        let dw = param_point.z;
-
-        let dr2 = du * du + dv * dv; // (u**2 + v**2)
-        let dr1 = dr2.sqrt(); // (u**2 + v**2)**(1/2)
-
-        let datan = det::atan2(dv, du);
-
-        let mid = volume.unbend_mid_dir();
-        let bin = volume.unbend_binormal();
-        let axis = volume.unbend_axis();
-
-        // init output array
-        let mut d = vec![Vec3::ZERO; eval_size(n)];
-        let mut put = |i: usize, v: Vec3| {
-            if let Some(slot) = d.get_mut(i) {
-                *slot = v;
-            }
-        };
-
-        // position
-        put(
-            0,
-            volume.unbend_origin() + dr1 * mid + (dd * datan) * bin + dw * axis,
-        );
-
-        // 1st derivs
-        if n >= 1 {
-            put(sv(1, 0, 0), (du / dr1) * mid - (dd * dv / dr2) * bin);
-            put(sv(0, 1, 0), (dv / dr1) * mid + (dd * du / dr2) * bin);
-            put(sv(0, 0, 1), axis);
-
-            // NonZero 2nd derivs
-            if n >= 2 {
-                let dr3 = dr2 * dr1; // (u**2 + v**2)**(3/2)
-                let dr4 = dr2 * dr2; // (u**2 + v**2)**(2)
-                let duu = du * du;
-                let duv = du * dv;
-                let dvv = dv * dv;
-
-                put(
-                    sv(2, 0, 0),
-                    (1.0 / dr1 - duu / dr3) * mid + (dd * 2.0 * duv / dr4) * bin,
-                );
-                put(
-                    sv(1, 1, 0),
-                    (-duv / dr3) * mid + (dd * (-1.0 / dr2 + 2.0 * dvv / dr4)) * bin,
-                );
-                put(
-                    sv(0, 2, 0),
-                    (1.0 / dr1 - dvv / dr3) * mid + (-dd * 2.0 * duv / dr4) * bin,
-                );
-
-                // NonZero 3rd derivs
-                if n >= 3 {
-                    let dr5 = dr3 * dr2;
-                    let dr6 = dr3 * dr3;
-
-                    let duuu = duu * du;
-                    let duvv = du * dvv;
-                    let duuv = duu * dv;
-                    let dvvv = dvv * dv;
-
-                    put(
-                        sv(3, 0, 0),
-                        (-3.0 * du / dr3 + 3.0 * duuu / dr5) * mid
-                            + (dd * (2.0 * dv / dr4 - 8.0 * duuv / dr6)) * bin,
-                    );
-                    put(
-                        sv(2, 1, 0),
-                        (-dv / dr3 + 3.0 * duuv / dr5) * mid
-                            + (dd * (2.0 * du / dr4 - 8.0 * duvv / dr6)) * bin,
-                    );
-                    put(
-                        sv(1, 2, 0),
-                        (-du / dr3 + 3.0 * duvv / dr5) * mid
-                            + (dd * (-2.0 * dv / dr4 + 8.0 * duuv / dr6)) * bin,
-                    );
-                    put(
-                        sv(0, 3, 0),
-                        (-3.0 * dv / dr3 + 3.0 * dvvv / dr5) * mid
-                            + (dd * (-2.0 * du / dr4 + 8.0 * duvv / dr6)) * bin,
-                    );
-                }
-            }
-        }
-
-        // Map OutSpace Point through concatenated NextMaps
-        match volume.next_map() {
-            Some(next) if opts.with_compounding => {
-                let position = d.first().copied().unwrap_or(Vec3::UNDEF);
-                // Map runs with compounding (its default)
-                let map_opts = EvalOptions {
-                    with_compounding: true,
-                    ..*opts
-                };
-                let next_derivs = next.map(position, n, &map_opts)?;
-                // Concatenate Evaluate(ParamPoint) = Next(Mid(ParamPoint))
-                concat_evals(n, &d, &next_derivs)
-            }
-            _ => Ok(d),
-        }
-    }
+    ) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
     /// Projection-space position and partial derivatives `0..=n` (`n <= 5`) of the
     /// parameter point, `D[u][v][w]`, without orientation or compounding
@@ -466,113 +292,7 @@ impl UnbendVolume {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] (`SM_ERR_INVALID_INPUT`) for `n > 5`.
-    pub fn evaluate_simple(&self, param_point: Point3, n: usize) -> Result<Vec<Vec3>> {
-        // check input
-        if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(
-                OP_EVAL_SIMPLE,
-                "highest derivative above GW_MAX_DERIV (5)",
-            ));
-        }
-        let n1 = n + 1;
-        let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
-
-        // locals
-        let dd = self.unbend_neutral_dist;
-        let du = param_point.x;
-        let dv = param_point.y;
-        let dw = param_point.z;
-
-        let dr2 = du * du + dv * dv; // (u**2 + v**2)
-        let dr1 = dr2.sqrt(); // (u**2 + v**2)**(1/2)
-
-        let datan = det::atan2(dv, du);
-
-        // init output array
-        let mut d = vec![Vec3::ZERO; eval_size(n)];
-        let mut put = |i: usize, v: Vec3| {
-            if let Some(slot) = d.get_mut(i) {
-                *slot = v;
-            }
-        };
-
-        // position
-        put(0, Vec3::new(dr1, dd * datan, dw));
-
-        // 1st Derivs
-        if n >= 1 {
-            put(sv(1, 0, 0), Vec3::new(du / dr1, -dd * dv / dr2, 0.0));
-            put(sv(0, 1, 0), Vec3::new(dv / dr1, dd * du / dr2, 0.0));
-            put(sv(0, 0, 1), Vec3::new(0.0, 0.0, 1.0));
-
-            // NonZero 2nd Derivs (Duw, Dvw, Dww are zero)
-            if n >= 2 {
-                let dr3 = dr2 * dr1; // (u**2 + v**2)**(3/2)
-                let dr4 = dr2 * dr2; // (u**2 + v**2)**(2)
-                let duu = du * du;
-                let duv = du * dv;
-                let dvv = dv * dv;
-
-                put(
-                    sv(2, 0, 0),
-                    Vec3::new(1.0 / dr1 - duu / dr3, dd * 2.0 * duv / dr4, 0.0),
-                );
-                put(
-                    sv(1, 1, 0),
-                    Vec3::new(-duv / dr3, dd * (-1.0 / dr2 + 2.0 * dvv / dr4), 0.0),
-                );
-                put(
-                    sv(0, 2, 0),
-                    Vec3::new(1.0 / dr1 - dvv / dr3, -dd * 2.0 * duv / dr4, 0.0),
-                );
-
-                // NonZero 3rd Derivs (the w ones are zero)
-                if n >= 3 {
-                    let dr5 = dr3 * dr2;
-                    let dr6 = dr3 * dr3;
-
-                    let duuu = duu * du;
-                    let duvv = du * dvv;
-                    let duuv = duu * dv;
-                    let dvvv = dvv * dv;
-
-                    put(
-                        sv(3, 0, 0),
-                        Vec3::new(
-                            -3.0 * du / dr3 + 3.0 * duuu / dr5,
-                            dd * (2.0 * dv / dr4 - 8.0 * duuv / dr6),
-                            0.0,
-                        ),
-                    );
-                    put(
-                        sv(2, 1, 0),
-                        Vec3::new(
-                            -dv / dr3 + 3.0 * duuv / dr5,
-                            dd * (2.0 * du / dr4 - 8.0 * duvv / dr6),
-                            0.0,
-                        ),
-                    );
-                    put(
-                        sv(1, 2, 0),
-                        Vec3::new(
-                            -du / dr3 + 3.0 * duvv / dr5,
-                            dd * (-2.0 * dv / dr4 + 8.0 * duuv / dr6),
-                            0.0,
-                        ),
-                    );
-                    put(
-                        sv(0, 3, 0),
-                        Vec3::new(
-                            -3.0 * dv / dr3 + 3.0 * dvvv / dr5,
-                            dd * (-2.0 * du / dr4 + 8.0 * duvv / dr6),
-                            0.0,
-                        ),
-                    );
-                }
-            }
-        }
-        Ok(d)
-    }
+    pub fn evaluate_simple(&self, param_point: Point3, n: usize) -> Result<Vec<Vec3>> { panic!("not supported in this build (Molding)") }
 
     /// The boxes containing the image of `param_box` (`EvaluateBoundingBoxSimple`),
     /// written into the requested outputs. An unbounded `param_box` gives an
@@ -592,128 +312,7 @@ impl UnbendVolume {
         param_box: &Extent3d,
         proj_box: Option<&mut Extent3d>,
         proj_pseudo_box: Option<&mut PseudoBox>,
-    ) -> Result<()> {
-        // no work - no output
-        if proj_box.is_none() && proj_pseudo_box.is_none() {
-            return Ok(());
-        }
-        let mut proj_box = proj_box;
-        let mut proj_pseudo_box = proj_pseudo_box;
-
-        // when pBox is unbounded return unbounded BBoxes
-        if !param_box.is_bounded() {
-            if let Some(b) = proj_box {
-                b.set_unbounded();
-            }
-            if let Some(pb) = proj_pseudo_box {
-                let mut ivl = Extent1d::new();
-                ivl.set_unbounded();
-                // upstream ignores the status
-                let _ = pb.set_basis(
-                    volume.unbend_mid_dir(),
-                    volume.unbend_binormal(),
-                    volume.unbend_axis(),
-                );
-                pb.set_intervals(ivl, ivl, ivl);
-            }
-            return Ok(());
-        }
-
-        // init output
-        if let Some(b) = proj_box.as_deref_mut() {
-            b.init();
-        }
-        if let Some(pb) = proj_pseudo_box.as_deref_mut() {
-            // init intervals, leave basis vectors alone
-            pb.init();
-        }
-
-        // locals
-        let req = BoundingBoxRequest {
-            normal: proj_box.is_some(),
-            pseudo: proj_pseudo_box.is_some(),
-            polar: false,
-        };
-        let mut this_bbox = Extent3d::new();
-        let mut this_pseudo_box = PseudoBox::new();
-        let mut cnt = 0usize;
-
-        // for every box edge (marked by box corner pairs)
-        for ii in 0..3 {
-            for jj in 0..2 {
-                for kk in 0..2 {
-                    let (j, edge_k) = (f64::from(jj), f64::from(kk));
-                    // get UVWBox corner point pairs bounding edges
-                    let (pt_min, pt_max) = match ii {
-                        0 => (
-                            param_box.evaluate(0.0, j, edge_k),
-                            param_box.evaluate(1.0, j, edge_k),
-                        ),
-                        1 => (
-                            param_box.evaluate(j, 0.0, edge_k),
-                            param_box.evaluate(j, 1.0, edge_k),
-                        ),
-                        _ => (
-                            param_box.evaluate(j, edge_k, 0.0),
-                            param_box.evaluate(j, edge_k, 1.0),
-                        ),
-                    };
-
-                    // Build line from one UVWDomain corner to the other
-                    let line =
-                        Line::create_line_segment(3, pt_min, pt_max, None).map_err(|_| {
-                            SolidError::invalid_input(
-                                OP_BOX,
-                                "zero-length box edge (upstream reads a null or deleted line)",
-                            )
-                        })?;
-                    let ivl = line.natural_interval();
-
-                    // map line to ProjSpace (through the whole volume: upstream's
-                    // temporary simple-map change is commented out)
-                    let map_line = Curve::from(CrvInVolume::new(
-                        Curve::from(line),
-                        true,
-                        volume.clone(),
-                        0,
-                        1,
-                    )?);
-
-                    // Get mapped line's bounding box (status ignored upstream)
-                    if let Some(boxes) =
-                        ignored(calculate_bounding_box_base(k, &map_line, &ivl, req, false))?
-                    {
-                        if let Some(b) = boxes.normal {
-                            this_bbox = b;
-                        }
-                        if let Some(pb) = boxes.pseudo {
-                            this_pseudo_box = pb;
-                        }
-                    }
-
-                    // union the line BBoxes into the output
-                    if let Some(b) = proj_box.as_deref_mut() {
-                        *b = if cnt == 0 {
-                            this_bbox
-                        } else {
-                            b.union(&this_bbox)
-                        };
-                    }
-                    if let Some(pb) = proj_pseudo_box.as_deref_mut() {
-                        if cnt == 0 {
-                            *pb = this_pseudo_box;
-                        } else {
-                            let current = *pb;
-                            let basis = *current.basis();
-                            current.union_into(&this_pseudo_box, &basis, pb);
-                        }
-                    }
-                    cnt += 1;
-                }
-            }
-        }
-        Ok(())
-    }
+    ) -> Result<()> { panic!("not supported in this build (Molding)") }
 
     /// The parameter box trimmed to the natural domain: unbounded, so a copy
     /// (`TrimParamBoundingBoxSimple`; upstream keeps boxes that touch the
@@ -732,18 +331,7 @@ impl UnbendVolume {
     }
 
     /// The exact inverse of `proj_point`.
-    fn inverse(&self, proj_point: Point3) -> Point3 {
-        // locals
-        let dr = proj_point.x;
-        let dd = self.unbend_neutral_dist;
-        let theta = proj_point.y / dd;
-
-        // the inverse map from ProjSpace to ParamSpace
-        let du = dr * det::cos(theta);
-        let dv = dr * det::sin(theta);
-        let dw = proj_point.z;
-        Vec3::new(du, dv, dw)
-    }
+    fn inverse(&self, proj_point: Point3) -> Point3 { panic!("not supported in this build (Molding)") }
 
     /// Solves for the parameter point mapping to `proj_point`
     /// (`GlobalPointSolveSimple`). `solutions` is resized to one fresh solution;
@@ -764,39 +352,7 @@ impl UnbendVolume {
         solutions: &mut SolutionArray<O>,
         param_domain: Option<&Extent3d>,
         this: O,
-    ) -> Result<bool> {
-        // init output
-        solutions.set_size(1);
-
-        // check - crProjPoint must be in a valid domain
-        if !volume.is_point_in_param_domain(proj_point, true)? {
-            return Err(SolidError::surface(
-                OP_GLOBAL,
-                SurfaceFailure::PointOutsideVolumeDomain {
-                    point: [proj_point.x, proj_point.y, proj_point.z],
-                },
-            ));
-        }
-
-        // check - crProjPoint must be in OptParamDomain
-        if param_domain.is_some_and(|d| !d.contains_point(proj_point, EFF_ZERO)) {
-            return Err(SolidError::surface(
-                OP_GLOBAL,
-                SurfaceFailure::PointOutsideGivenDomain {
-                    point: [proj_point.x, proj_point.y, proj_point.z],
-                },
-            ));
-        }
-
-        // inverted ParamPoint
-        let p = self.inverse(proj_point);
-
-        // set output
-        if let Some(sol) = solutions.get_mut(0) {
-            Self::fill_solution(sol, p, this);
-        }
-        Ok(true)
-    }
+    ) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
     /// Solves for the parameter point mapping to `proj_point`; no guess is needed
     /// (`LocalPointSolveSimple`): [`UnbendVolume::global_point_solve_simple`], whose
@@ -812,32 +368,11 @@ impl UnbendVolume {
         solution: &mut Solution<O>,
         param_domain: Option<&Extent3d>,
         this: O,
-    ) -> Result<bool> {
-        let mut solutions = SolutionArray::new();
-
-        // pass the call along - no need for the guess point
-        let found =
-            self.global_point_solve_simple(volume, proj_point, &mut solutions, param_domain, this)?;
-
-        // set output
-        if let Some(sol) = solutions.get(0) {
-            *solution = *sol;
-        }
-        Ok(found)
-    }
+    ) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
     /// Sets `solution` to the single-value solution at the parameter point `p` of
     /// object `this`.
-    fn fill_solution<O: SolutionObject>(solution: &mut Solution<O>, p: Point3, this: O) {
-        solution.solution_type = SolutionType::SingleValue;
-        solution.num_variables = 3;
-        solution.start.solution_value = 0.0;
-        solution.start.parameters[0] = p.x;
-        solution.start.parameters[1] = p.y;
-        solution.start.parameters[2] = p.z;
-        solution.num_objects = 1;
-        solution.objects[0] = Some(this);
-    }
+    fn fill_solution<O: SolutionObject>(solution: &mut Solution<O>, p: Point3, this: O) { panic!("not supported in this build (Molding)") }
 
     /// The unbend's parameter space is unbounded (`IsBoundedSimple`).
     #[must_use]
@@ -855,20 +390,7 @@ impl UnbendVolume {
         &self,
         param_point: Point3,
         tolerance: Option<f64>,
-    ) -> (bool, [bool; 3]) {
-        // locals
-        let du = param_point.x;
-        let dv = param_point.y;
-        let tol = match tolerance {
-            Some(t) => max2(t, self.singularity_tol),
-            None => self.singularity_tol,
-        };
-
-        // set output
-        let on_u = (du * du + dv * dv) <= (tol * tol); // on r=0 boundary also onWAxis
-        let on_v = (du < tol) && is_zero_to_tol(dv, tol); // on theta=[-pi pi] boundaries
-        (on_u || on_v, [on_u, on_v, false])
-    }
+    ) -> (bool, [bool; 3]) { panic!("not supported in this build (Molding)") }
 
     /// Whether the parameter point is in the domain (`IsPointInParamDomainSimple`):
     /// always. Upstream returns `!IsOnBoundarySimple(P, bB, bB, bB)` with one
@@ -885,58 +407,7 @@ impl UnbendVolume {
     /// (`IsLineInParamDomainSimple`). A degenerate segment is tested as its start
     /// point.
     #[must_use]
-    pub fn is_line_in_param_domain_simple(&self, start: Point3, end: Point3) -> bool {
-        // return
-        let mut rtn = true;
-
-        // low work - degenerate line
-        if start.distance_squared(end) <= EFF_ZERO_SQ {
-            // pass the call along
-            return self.is_point_in_param_domain_simple();
-        }
-
-        // locals (upstream compares y with the tolerance, not with zero)
-        let tol = self.singularity_tol;
-        let start_discontinuity = start.x <= tol && are_same(start.y, tol);
-        let end_discontinuity = end.x <= tol && are_same(end.y, tol);
-
-        // Does line cross the Y=0 plane
-        if !start_discontinuity && !end_discontinuity && start.y * end.y < 0.0 {
-            // check x value at y = 0 crossing
-            let x = start.x + (end.x - start.x) * (-start.y) / (end.y - start.y);
-
-            // line is still 'in' if the crossing happens in the x > 0 half plane
-            rtn &= x >= tol - EFF_ZERO;
-        }
-
-        // lines intersecting the z axis are not in the domain
-        if rtn {
-            let z_pt = Vec3::new(0.0, 0.0, 0.0);
-            let z_vec = Vec3::new(0.0, 0.0, 1.0);
-            let line_vec = end - start;
-
-            // find closest point between two lines - fails when lines are parallel
-            // or coincident or vecs are degenerate
-            match line_line_closest_point(z_pt, z_vec, start, line_vec) {
-                Err(_) => {
-                    // When start is close to the ZAxis the parallel or degenerate
-                    // ParamLine crosses the singularity
-                    if (start.x * start.x + start.y * start.y) <= tol * tol {
-                        rtn = false;
-                    }
-                }
-                Ok((z_param, line_param)) => {
-                    // when the gap is smaller than the tolerance the ParamLine crosses
-                    // the singularity
-                    let min_gap = start + line_param * line_vec - z_param * z_vec;
-                    if min_gap.length_squared() <= (tol - EFF_ZERO) * (tol - EFF_ZERO) {
-                        rtn = false;
-                    }
-                }
-            }
-        }
-        rtn
-    }
+    pub fn is_line_in_param_domain_simple(&self, start: Point3, end: Point3) -> bool { panic!("not supported in this build (Molding)") }
 
     /// Whether the parameter curve crosses no discontinuity
     /// (`IsCurveInParamDomainSimple`): the curve must not cross the half plane
@@ -946,27 +417,7 @@ impl UnbendVolume {
     ///
     /// Those of `SmCurve::HasPlaneCrossings` (the plane intersector); unported callees
     /// of it return [`SolidError::Unported`].
-    pub fn is_curve_in_param_domain_simple(&self, k: &Kernel, param_curve: &Curve) -> Result<bool> {
-        // locals
-        let uv_scale = Vec2::new(1.0, 1.0);
-        let su = Vec3::new(1.0, 0.0, 0.0);
-        let sw = Vec3::new(0.0, 0.0, 1.0);
-        let plane_point = Vec3::new(0.0, 0.0, 0.0);
-
-        // set 1/2 plane valid intervals - infinite 1/2 planes are approximated by
-        // +/- SM_BIG_DOUBLE
-        let u_ivl = Extent1d::from_min_max(self.singularity_tol, -BIG_DOUBLE);
-        let w_ivl = Extent1d::from_min_max(-BIG_DOUBLE, BIG_DOUBLE);
-        let plane_domain =
-            Extent2d::from_bounds(w_ivl.min(), u_ivl.min(), w_ivl.max(), u_ivl.max());
-
-        // make and store 1/2 infinite discontinuity plane
-        let planes = [Plane::new(plane_point, sw, su, uv_scale, &plane_domain)];
-
-        // check for curve crossing discontinuity planes
-        let has_plane_crossings = has_plane_crossings(k, param_curve, &planes)?;
-        Ok(!has_plane_crossings)
-    }
+    pub fn is_curve_in_param_domain_simple(&self, k: &Kernel, param_curve: &Curve) -> Result<bool> { panic!("not supported in this build (Molding)") }
 
     /// `MakeExactBSpline1stOutSurface`: the exact first out-space image of `input`
     /// (from in-space when `in_space`, else from parameter space) through the unbend
@@ -986,241 +437,7 @@ impl UnbendVolume {
         volume: &Volume,
         in_space: bool,
         input: &Surface,
-    ) -> Result<Option<Surface>> {
-        // locals: ParamSpace and InSpace Unbend orientations - Unbend's Neutral plane is
-        // perp to the Unbend's MidDirection
-        let (param_origin, unbend_origin) = (Vec3::ZERO, volume.unbend_origin());
-        let (param_mid_dir, unbend_mid_dir) = (Vec3::X, volume.unbend_mid_dir());
-        let (param_axis, unbend_axis) = (Vec3::Z, volume.unbend_axis());
-        let (param_binormal, unbend_binormal) = (Vec3::Y, volume.unbend_binormal());
-        let unbend_neutral_dist = self.unbend_neutral_dist();
-
-        // locals: making InputSpace either ParamSpace or InSpace
-        let (input_origin, input_mid_dir, input_axis, input_binormal) = if in_space {
-            (unbend_origin, unbend_mid_dir, unbend_axis, unbend_binormal)
-        } else {
-            (param_origin, param_mid_dir, param_axis, param_binormal)
-        };
-
-        // locals
-        let mut input_pt = Vec3::UNDEF;
-        let mut out_space_pt = Vec3::UNDEF;
-        let mut on_axis_pt = Vec3::UNDEF;
-
-        let approx_tol = approx_tol_3d(k, SmallTopoType::NormalSize);
-        let domain = input.natural_uv_domain_with_nurb(k)?;
-        let ivl_u = domain.u_interval();
-        let ivl_v = domain.v_interval();
-
-        // distances from the sample points to the planes perpendicular to the unbend
-        // axes, their ranges and sums
-        let mut mid_dir_ang_rad = 0.0;
-        let mut axis_plane_range = Extent1d::new();
-        let mut mid_dir_plane_range = Extent1d::new();
-        let mut binormal_plane_range = Extent1d::new();
-        let mut axis_line_range = Extent1d::new();
-        let mut mid_dir_ang_rad_range = Extent1d::new();
-        let mut axis_plane_sum = 0.0;
-        let mut mid_dir_plane_sum = 0.0;
-        let mut binormal_plane_sum = 0.0;
-        let mut axis_line_sum = 0.0;
-        let mut mid_dir_ang_rad_sum = 0.0;
-        let mut const_axis_plane = false;
-        let mut const_axis_line = false;
-        let mut const_mid_dir_ang_rad = false;
-        let mut out_space_bbox = PseudoBox::from_basis_intervals(
-            [unbend_mid_dir, unbend_binormal, unbend_axis],
-            [mid_dir_plane_range, binormal_plane_range, axis_plane_range],
-        );
-
-        // See if the InputSurface is perpendicular to any of the Unbend principle axes
-        // (parallel to any Unbend principle planes)
-        for ii in 0..=SMP_SIZE {
-            let u = ivl_u.evaluate(f64::from(ii) / f64::from(SMP_SIZE));
-            for jj in 0..=SMP_SIZE {
-                let uv = Point2::new(u, ivl_v.evaluate(f64::from(jj) / f64::from(SMP_SIZE)));
-
-                // Surface sample (status ignored)
-                if let Some(p) = ignored(input.evaluate_point(k, uv))? {
-                    input_pt = p;
-                }
-
-                // set one OnAxisOrigin
-                if ii == 0 && jj == 0 {
-                    on_axis_pt =
-                        input_origin + (input_pt - input_origin).dot(input_axis) * input_axis;
-                }
-
-                // inputVec measured from on_axis_pt
-                let on_axis_vec = input_pt - on_axis_pt;
-
-                // save OutSpace Extents of the corner points
-                if (ii == 0 || ii == SMP_SIZE) && (jj == 0 || jj == SMP_SIZE) {
-                    // without compounding (status ignored)
-                    let mapped = if in_space {
-                        volume.map_point(input_pt, false)
-                    } else {
-                        volume.evaluate_point(input_pt, false)
-                    };
-                    if let Some(p) = ignored(mapped)? {
-                        out_space_pt = p;
-                    }
-                    out_space_bbox.add_point(out_space_pt - on_axis_pt);
-                }
-
-                // no work - sample point not within bend domain
-                let is_in = if in_space {
-                    volume.is_point_in_in_space_domain(input_pt, true)?.0
-                } else {
-                    volume.is_point_in_param_domain(input_pt, true)?
-                };
-                if !is_in {
-                    return Ok(None);
-                }
-
-                // distances to the planes through the on-axis point, the axis line and the
-                // rotation angle from the mid direction
-                let mid_dir_plane = unbend_mid_dir.dot(on_axis_vec);
-                let binormal_plane = unbend_binormal.dot(on_axis_vec);
-                let axis_plane = unbend_axis.dot(on_axis_vec);
-                let axis_line =
-                    (mid_dir_plane * mid_dir_plane + binormal_plane * binormal_plane).sqrt();
-                if let Some(a) = ignored(input_axis.ccw_angle_between(input_mid_dir, on_axis_vec))?
-                {
-                    mid_dir_ang_rad = a;
-                }
-
-                // accumulate the ranges
-                mid_dir_plane_range.add_value(mid_dir_plane);
-                axis_plane_range.add_value(axis_plane);
-                binormal_plane_range.add_value(binormal_plane);
-                axis_line_range.add_value(axis_line);
-                mid_dir_ang_rad_range.add_value(mid_dir_ang_rad);
-
-                // accumulate the sums of plane distances
-                axis_plane_sum += axis_plane;
-                mid_dir_plane_sum += mid_dir_plane;
-                binormal_plane_sum += binormal_plane;
-                axis_line_sum += axis_line;
-                mid_dir_ang_rad_sum += mid_dir_ang_rad;
-
-                // remember when the surface is one of the special shapes
-                const_axis_plane = axis_plane_range.length() < approx_tol;
-                const_axis_line = axis_line_range.length() < approx_tol;
-                const_mid_dir_ang_rad = mid_dir_ang_rad_range.length() < EFF_ZERO_RAD;
-
-                // no work - Surface not one of the special case surfaces
-                if !const_axis_line && !const_mid_dir_ang_rad && !const_axis_plane {
-                    return Ok(None);
-                }
-            }
-        }
-        // the sums upstream accumulates but does not use
-        let _ = (axis_plane_sum, mid_dir_plane_sum, binormal_plane_sum);
-        let _ = (axis_line_sum, mid_dir_ang_rad_sum);
-
-        // find the current input surface normal - it's a plane or a cylinder so sample it
-        // once anywhere (statuses ignored)
-        let mid_uv = Point2::new(ivl_u.evaluate(0.5), ivl_v.evaluate(0.5));
-        let input_surface_pt = ignored(input.evaluate_point(k, mid_uv))?.unwrap_or(Vec3::UNDEF);
-        let input_surface_normal =
-            ignored(input.evaluate_normal(k, mid_uv, Side::Left, Side::Left))?
-                .unwrap_or(Vec3::UNDEF);
-
-        // create NewSurface locals
-        let mut positive = true;
-        let uv_scale = Vec2::new(1.0, 1.0);
-        let mut x_vector = Vec3::UNDEF;
-        let mut y_vector = Vec3::UNDEF;
-        let mut uv_domain = Extent2d::new();
-        let mut on_axis_offset = Vec3::UNDEF;
-        let [_, box_v, box_w] = *out_space_bbox.intervals();
-
-        // InputSpace cylinder centered on the Unbend Axis map to OutSpace planes perp to
-        // InSpace Unbend MidBend axis
-        if const_axis_line {
-            // check orientation of surface (positive = SrfNormals pt outwards from UnbendAxis)
-            positive = (input_surface_pt - on_axis_pt).dot(input_surface_normal) > 0.0;
-
-            // offset from the OnAxisPt = Radius * UnbendMidDir
-            on_axis_offset = axis_line_range.mid() * unbend_mid_dir;
-
-            // UVDomain = BBox3d U (UnbendMidDir) and V (UnbendAxis) extents in OutSpace
-            uv_domain.set_u_interval(&box_v);
-            uv_domain.set_v_interval(&box_w);
-
-            // NewPlane Axes OutSpace
-            x_vector = unbend_binormal;
-            y_vector = unbend_axis;
-        }
-
-        // InputSpace planes containing Outspace Axis (radiating radially) to Outspace planes
-        // perp to InSpace Unbend Binormal axis
-        if const_mid_dir_ang_rad {
-            // check orientation of surface (positive = SrfNormals pt in CCW direction about
-            // UnbendAxis
-            let inspace_ang_rad = mid_dir_ang_rad_range.mid();
-            positive = (det::cos(inspace_ang_rad) * input_binormal
-                - det::sin(inspace_ang_rad) * input_mid_dir)
-                .dot(input_surface_normal)
-                > 0.0;
-
-            // offset from the OnAxisPt = InspaceAngRad * NeutralDist * UnbendBinormal
-            on_axis_offset = (inspace_ang_rad * unbend_neutral_dist) * unbend_binormal;
-
-            // UVDomain extents in OutSpace
-            uv_domain.set_u_interval(&axis_line_range);
-            uv_domain.set_v_interval(&box_w);
-
-            // NewPlane Axes OutSpace
-            x_vector = unbend_mid_dir;
-            y_vector = unbend_axis;
-        }
-
-        // InputSpace planes perp Unbend Axis to OutSpace planes perp to InSpace Unbend
-        // BendAxis axis
-        if const_axis_plane {
-            // check orientation of surface
-            positive = unbend_axis.dot(input_surface_normal) > 0.0;
-
-            // offset from the OnAxisPt = (0,0,0)
-            on_axis_offset = Vec3::ZERO;
-
-            // UVDomain = BBox3d U (AxisLineRange) and V (MidDirAngRange*NeutralDist) extents
-            // in OutSpace, the radius limits bumped (status ignored)
-            let singularity_tol = self.singularity_tol();
-            let min_x = if (axis_line_range.min() * 0.8) > (singularity_tol * 1.1) {
-                axis_line_range.min() * 0.8
-            } else {
-                singularity_tol * 1.1
-            };
-            let _ = uv_domain.set_min_max_coords(
-                min_x,
-                mid_dir_ang_rad_range.min() * unbend_neutral_dist,
-                axis_line_range.max() * 1.2,
-                mid_dir_ang_rad_range.max() * unbend_neutral_dist,
-            );
-
-            // NewPlane Axes OutSpace
-            x_vector = unbend_mid_dir;
-            y_vector = unbend_binormal;
-        }
-
-        // when positive == FALSE, swap Plane normal
-        if !positive {
-            core::mem::swap(&mut x_vector, &mut y_vector);
-            uv_domain.transpose();
-        }
-
-        // create new plane - positive orientation:[SrfNormal = UnbendMidDir X UnbendBinormal]
-        Ok(Some(Surface::from(Plane::new(
-            on_axis_pt + on_axis_offset,
-            x_vector,
-            y_vector,
-            uv_scale,
-            &uv_domain,
-        ))))
-    }
+    ) -> Result<Option<Surface>> { panic!("not supported in this build (Molding)") }
 
     /// `MakeExactBSpline1stOutCurve`: the exact first out-space image of `input` (from
     /// in-space when `in_space`, else from parameter space) through the unbend `volume`
@@ -1239,145 +456,7 @@ impl UnbendVolume {
         volume: &Volume,
         in_space: bool,
         input: &Curve,
-    ) -> Result<Option<Curve>> {
-        // locals: ParamSpace and InSpace Unbend orientations - Unbend's Neutral plane is
-        // perp to the Unbend's MidDirection
-        let (param_origin, unbend_origin) = (Vec3::ZERO, volume.unbend_origin());
-        let (param_mid_dir, unbend_mid_dir) = (Vec3::X, volume.unbend_mid_dir());
-        let (param_axis, unbend_axis) = (Vec3::Z, volume.unbend_axis());
-        let (param_binormal, unbend_binormal) = (Vec3::Y, volume.unbend_binormal());
-
-        // locals: making InputSpace either ParamSpace or InSpace
-        let (input_origin, input_mid_dir, input_axis, input_binormal) = if in_space {
-            (unbend_origin, unbend_mid_dir, unbend_axis, unbend_binormal)
-        } else {
-            (param_origin, param_mid_dir, param_axis, param_binormal)
-        };
-
-        // locals
-        let mut input_first = Vec3::UNDEF;
-        let mut input_last = Vec3::UNDEF;
-        let mut out_space_first = Vec3::UNDEF;
-        let mut out_space_last = Vec3::UNDEF;
-
-        let approx_tol = approx_tol_3d(k, SmallTopoType::NormalSize);
-        let ivl = input.natural_interval();
-        let mut input_pt = Vec3::UNDEF;
-        let mut on_axis_pt = Vec3::UNDEF;
-
-        let mut mid_dir_ang_rad = 0.0;
-        let mut axis_plane_range = Extent1d::new();
-        let mut mid_dir_plane_range = Extent1d::new();
-        let mut binormal_plane_range = Extent1d::new();
-        let mut axis_line_range = Extent1d::new();
-        let mut mid_dir_ang_rad_range = Extent1d::new();
-        let mut const_axis_plane = false;
-        let mut const_mid_dir_plane = false;
-        let mut const_binormal_plane = false;
-        let mut const_axis_line = false;
-        let mut const_mid_dir_ang_rad = false;
-
-        // See if the InputCurve is linear and parallel to one of the UnbendAxes
-        // (parallel to two UnbendPlanes)
-        for ii in 0..=CRV_SMP_SIZE {
-            let smp_u = ivl.evaluate(f64::from(ii) / f64::from(CRV_SMP_SIZE));
-
-            // Curve sample (status ignored)
-            if let Some(p) = ignored(input.evaluate_point(k, smp_u))? {
-                input_pt = p;
-            }
-
-            // no work - sample point not within bend domain
-            let is_in = if in_space {
-                volume.is_point_in_in_space_domain(input_pt, true)?.0
-            } else {
-                volume.is_point_in_param_domain(input_pt, true)?
-            };
-            if !is_in {
-                return Ok(None);
-            }
-
-            // save 1st and last sample pts and pick a point on Axis near line to keep
-            // vector sizes small
-            if ii == 0 {
-                input_first = input_pt;
-                let to_orig_vec = input_pt - input_origin;
-                on_axis_pt = input_origin + input_axis.dot(to_orig_vec) * input_axis;
-            } else if ii == CRV_SMP_SIZE {
-                input_last = input_pt;
-            }
-
-            // Input vec from SamplePt to OnAxisPt
-            let on_axis_vec = input_pt - on_axis_pt;
-
-            // InputSpace distances to planes perp to Unbend axes
-            let axis_plane = input_axis.dot(on_axis_vec);
-            let mid_dir_plane = input_mid_dir.dot(on_axis_vec);
-            let binormal_plane = input_binormal.dot(on_axis_vec);
-            let axis_line =
-                (mid_dir_plane * mid_dir_plane + binormal_plane * binormal_plane).sqrt();
-            // rot angle from sMidDirAxis (status ignored: a failure leaves the previous one)
-            if let Some(a) = ignored(input_axis.ccw_angle_between(input_mid_dir, on_axis_vec))? {
-                mid_dir_ang_rad = a;
-            }
-
-            // accumulate the range of Plane distances
-            axis_plane_range.add_value(axis_plane);
-            mid_dir_plane_range.add_value(mid_dir_plane);
-            binormal_plane_range.add_value(binormal_plane);
-            axis_line_range.add_value(axis_line);
-            mid_dir_ang_rad_range.add_value(mid_dir_ang_rad);
-
-            // remember when curve is const dist from bend plane
-            const_axis_plane = axis_plane_range.length() < approx_tol;
-            const_mid_dir_plane = mid_dir_plane_range.length() < approx_tol;
-            const_binormal_plane = binormal_plane_range.length() < approx_tol;
-            const_axis_line = axis_line_range.length() < approx_tol;
-            const_mid_dir_ang_rad = mid_dir_ang_rad_range.length() < EFF_ZERO_RAD;
-
-            // no work - curve not one of the special case curves
-            let parallel_to_axis = const_mid_dir_plane && const_binormal_plane; // lines parallel to the Bend Axis
-            let centered_on_axis = const_axis_line && const_axis_plane; // circles centered on the Bend Axis
-            let radiating = const_mid_dir_ang_rad && const_axis_plane; // lines radiating radially from the Bend Axis
-            if !parallel_to_axis && !centered_on_axis && !radiating {
-                return Ok(None);
-            }
-        }
-
-        // OutSpace 1st and Last points, without compounding (statuses ignored)
-        let out_point = |p: Point3| {
-            if in_space {
-                volume.map_point(p, false)
-            } else {
-                volume.evaluate_point(p, false)
-            }
-        };
-        if let Some(p) = ignored(out_point(input_first))? {
-            out_space_first = p;
-        }
-        if let Some(p) = ignored(out_point(input_last))? {
-            out_space_last = p;
-        }
-
-        // lines parallel to the Bend Axis             => map to OutSpace lines
-        // circles centered on the Bend Axis           => map to OutSpace lines
-        // lines radiating radially from the Bend Axis => map to OutSpace lines
-        let mut new_curve = None;
-        let parallel_to_axis = const_mid_dir_plane && const_binormal_plane;
-        let centered_on_axis = const_axis_line && const_axis_plane;
-        let radiating = const_mid_dir_ang_rad && const_axis_plane;
-        if parallel_to_axis || centered_on_axis || radiating {
-            // create the OutSpace Line
-            new_curve = Some(Curve::from(Line::from_points(
-                out_space_first,
-                out_space_last,
-                3,
-            )));
-        }
-
-        // all done
-        Ok(new_curve)
-    }
+    ) -> Result<Option<Curve>> { panic!("not supported in this build (Molding)") }
 
     /// Reads an unbend volume from a database stream: the neutral distance and the
     /// singularity tolerance, then the volume base data
@@ -1387,44 +466,12 @@ impl UnbendVolume {
     ///
     /// A failed binary read; the base read's undefined cases
     /// ([`SolidError::Unsupported`]) and [`SolidError::Unported`].
-    pub fn read_from_db(db: &mut DatabaseReader, version: u64) -> Result<Volume> {
-        // a new SmUnbendVolume() (neutral distance 0, tolerance SM_UNDEF_DOUBLE)
-        let mut unbend = Self::new();
-        if db.file_type() == FileType::Ascii {
-            for slot in [&mut unbend.unbend_neutral_dist, &mut unbend.singularity_tol] {
-                if let Some(stream) = db.in_stream_mut() {
-                    if let Some(v) = stream.extract_double() {
-                        *slot = v;
-                    }
-                }
-                db.go_to_next_line();
-            }
-        } else {
-            unbend.unbend_neutral_dist = db.read_double()?;
-            unbend.singularity_tol = db.read_double()?;
-        }
-        let mut volume = Volume::new(VolumeKind::Unbend(unbend));
-        // read base class data (status ignored)
-        ignore_read(volume.read_base_from_db(db, version))?;
-        Ok(volume)
-    }
+    pub fn read_from_db(db: &mut DatabaseReader, version: u64) -> Result<Volume> { panic!("not supported in this build (Molding)") }
 
     /// The part of `WriteToDB` before the volume base data, the members
     /// [`UnbendVolume::read_from_db`] reads: `unbend_neutral_dist` and `singularity_tol` (ASCII: each value
     /// followed directly by its label, as upstream).
-    pub fn write_to_db(&self, db: &mut DatabaseWriter) {
-        if db.file_type() == FileType::Ascii {
-            db.out_f64(self.unbend_neutral_dist);
-            db.out_str("UnbendVolume Unbend NeutralDistance \n");
-            db.out_f64(self.singularity_tol);
-            db.out_str(
-                "UnbendVolume SingularityTol: min legal distance from singularity at U = 0\n",
-            );
-        } else {
-            db.write_double(self.unbend_neutral_dist);
-            db.write_double(self.singularity_tol);
-        }
-    }
+    pub fn write_to_db(&self, db: &mut DatabaseWriter) { panic!("not supported in this build (Molding)") }
 }
 
 impl Volume {
