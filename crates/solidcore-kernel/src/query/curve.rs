@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): uses the shared `TaggedCurveHandle` of `geom/solver_handles.rs` in place of the edge module's curve handle type.
 //! Free-curve queries (not upstream): the point of a curve nearest a ray.
 //!
 //! | Rust                                          | Upstream |
@@ -7,7 +8,6 @@
 //! An edge's [`super::edge::closest_point_to_ray`] is this on the edge's curve, interval and
 //! tolerance. No recursion.
 
-use super::edge::CurveHandle;
 use crate::curve::curve::p9::CurveSolveOptions;
 use crate::curve::curve::Curve;
 use crate::curve::line::Line;
@@ -16,6 +16,7 @@ use crate::error::{Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
+use crate::geom::solver_handles::TaggedCurveHandle;
 use crate::kernel::Kernel;
 use crate::math::{Point3, Vec3};
 use crate::nurbs::b_spline_curve::BoundingBoxRequest;
@@ -93,14 +94,8 @@ pub fn closest_point_to_ray(
     let ray_interval = ray.natural_interval();
     let opts = CurveSolveOptions {
         handles: [
-            Some(CurveHandle {
-                id: 0,
-                ivl: curve.natural_interval(),
-            }),
-            Some(CurveHandle {
-                id: 1,
-                ivl: ray_interval,
-            }),
+            Some(TaggedCurveHandle(0, curve.natural_interval())),
+            Some(TaggedCurveHandle(1, ray_interval)),
         ],
         ..CurveSolveOptions::default()
     };

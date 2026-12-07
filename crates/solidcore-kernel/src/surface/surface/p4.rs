@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `NoObject` is the shared `SolverObject` handle (`NoSurface`) instead of its own type.
 //! `SmSurface`, part 4: the lazy evaluator's normal and cross-section evaluations, the
 //! point-on-normal convergence test, the seam curve and seam test, the global point solve,
 //! the classification of curve/surface intersection points, and the Newton equation sets of
@@ -98,7 +99,7 @@ use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::local_solve_nd::{compute_jacobian, EvalNFunctions};
 use crate::geom::matrix::Matrix;
 use crate::geom::solution_array::{
-    ObjectKind, OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, MAX_TREES,
+    OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, MAX_TREES,
 };
 use crate::geom::tol::contact_tol_3d;
 use crate::geom::vector2d::Vec2;
@@ -2618,14 +2619,7 @@ pub fn classify_curve_surface_xsect_point_with(
 
 /// A solution handle naming nothing: the solutions of a global point solve only use
 /// their parameters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoObject;
-
-impl SolutionObject for NoObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
-}
+pub(crate) use crate::geom::solver_handles::NoSurface as NoObject;
 
 /// The start ends of the solutions of `GlobalPointSolve(domain, op, point, tol, NULL,
 /// requested, ..)`.

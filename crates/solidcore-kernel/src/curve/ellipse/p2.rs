@@ -159,7 +159,8 @@ use crate::geom::geom_utility::p1::{
 };
 use crate::geom::geom_utility::p2::{intersect_two_planes, PlanesIntersection};
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionObject, SolutionType};
+use crate::geom::solution_array::{ObjectKind, Solution, SolutionType};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{
     are_same, are_same_to_tol, context_zone_tol_3d, is_zero, is_zero_to_tol, SmallTopoType,
 };
@@ -397,12 +398,12 @@ fn global_coincidence_checker<O: Copy>(
     let a = curve_base::Curve::from(curve.clone_exact_bounded());
     let b = curve_base::Curve::from(other.clone_exact_bounded());
     let handles = [
-        Some(IndexHandle(0, curve.base.natural_interval())),
-        Some(IndexHandle(1, other.base.natural_interval())),
+        Some(SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(curve.base.natural_interval())),
+        Some(SolverObject::new(ObjectKind::Curve, 0, 1).with_interval(other.base.natural_interval())),
     ];
     let r = a.global_coincidence_checker(k, interval, &b, other_interval, tol, false, handles)?;
     let name =
-        |h: Option<IndexHandle>| h.and_then(|IndexHandle(i, _)| objects.get(i).copied().flatten());
+        |h: Option<SolverObject>| h.and_then(|h| objects.get(h.id() as usize).copied().flatten());
     let sols = r
         .solutions
         .iter()
@@ -421,21 +422,6 @@ fn global_coincidence_checker<O: Copy>(
         })
         .collect();
     Ok((r.additional_work_needed, sols))
-}
-
-/// A curve of a two-curve solve: its index (`0` this, `1` the other) and natural
-/// interval (the solvers' duplicate tests read it).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct IndexHandle(usize, Extent1d);
-
-impl SolutionObject for IndexHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
-    }
 }
 
 // ---- the polar conversion table -------------------------------------------------------

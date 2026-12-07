@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local SolveSurface handle is the shared SolverObject.
 //! `SmSurfaceIntersector`, part 4: tracing one intersection curve from a start point
 //! ([`SurfaceIntersector::trace_curve`]), the search for closed interior curves
 //! ([`SurfaceIntersector::find_interior_curves`]) and the two single-curve drivers,
@@ -126,7 +127,8 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, SolutionObject};
+use crate::geom::solution_array::ObjectKind;
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{sqrt, Point3, Vec3};
 use crate::kernel::Kernel;
@@ -261,16 +263,6 @@ pub struct InteriorNodePair {
     pub bboxes: [Extent3d; 2],
     /// `pBezPatch1->GetUVDomain()`, `pBezPatch2->GetUVDomain()`.
     pub uv_domains: [Extent2d; 2],
-}
-
-/// The two surfaces as objects of the global surface solve.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SolveSurface(u8);
-
-impl SolutionObject for SolveSurface {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
 }
 
 /// The `SmSurfaceIntersector` virtuals that `DoPointIntersection` and
@@ -754,7 +746,7 @@ impl SurfaceIntersector<'_> {
         // solve SmSSGlobalSolver::LocalSolve in surface::surface::p11)
         let (_, nodes) = self
             .surface(SrfIndex::First)
-            .global_surface_solve_with::<SolveSurface>(
+            .global_surface_solve_with::<SolverObject>(
                 k,
                 &self.uv_domains[0],
                 self.surface(SrfIndex::Second),
@@ -764,7 +756,10 @@ impl SurfaceIntersector<'_> {
                 None,
                 &[],
                 SolutionRequested::Nodes,
-                [Some(SolveSurface(0)), Some(SolveSurface(1))],
+                [
+                    Some(SolverObject::new(ObjectKind::Surface, 0, 0)),
+                    Some(SolverObject::new(ObjectKind::Surface, 1, 0)),
+                ],
             )?;
 
         // each solution's two tree nodes: their boxes and Bezier patch UV domains

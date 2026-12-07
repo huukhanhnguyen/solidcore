@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the generator handle is the shared `SolverObject` (`CurveHandle`) instead of a local type.
 //! `SmSurfOfExtrusion`, part 2: the special-case surface/surface intersections of a
 //! surface of extrusion (with a plane, a cylinder and another surface of extrusion,
 //! and their dispatcher `GlobalSurfaceIntersect`), the recognition of a B-spline
@@ -95,7 +96,8 @@ use crate::error::{ignore_status, ignored, Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
-use crate::geom::solution_array::{ObjectKind, SolutionObject, SolutionType};
+use crate::geom::solution_array::{SolutionObject, SolutionType};
+use crate::geom::solver_handles::CurveHandle;
 use crate::geom::tol::{approx_tol3d, is_zero};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
@@ -204,23 +206,6 @@ pub enum IntersectTarget<'a> {
     SurfOfExtrusion(&'a SurfOfExtrusion),
     /// A surface of a ported [`SurfaceKind`].
     Surface(&'a Surface),
-}
-
-/// The generator's handle in its plane intersection solutions (upstream's curve
-/// pointer): the solver's duplicate test reads its natural interval.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct GenHandle {
-    ivl: Extent1d,
-}
-
-impl SolutionObject for GenHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.ivl)
-    }
 }
 
 /// `TO_EUCLID(from, to)` (`SmNurbsCrv.h`): divides by the weight unless non-rational;
@@ -1075,9 +1060,7 @@ impl SurfOfExtrusion {
                 property_value: Some(d),
                 opt_vectors: &vecs,
                 want_comb: false,
-                handle: Some(GenHandle {
-                    ivl: gen.natural_interval(),
-                }),
+                handle: Some(CurveHandle(gen.natural_interval())),
             };
             let solutions = gen
                 .global_property_analysis(

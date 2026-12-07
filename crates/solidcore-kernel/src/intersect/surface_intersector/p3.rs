@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local SolveObject handle is the shared SolverObject.
 //! `SmSurfaceIntersector`, part 3: the start points on the natural boundaries
 //! ([`SurfaceIntersector::find_boundary_start_points`]), the tracing step
 //! ([`SurfaceIntersector::compute_next_point`]), the end-of-trace test with its
@@ -114,8 +115,9 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::line_closest_point;
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionEnd, SolutionObject, SolutionType,
+    ObjectKind, Solution, SolutionEnd, SolutionType,
 };
+use crate::geom::solver_handles::{CurveHandle, SolverObject};
 use crate::geom::tol::{is_zero, ZONE_TOL_3D};
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
@@ -2298,44 +2300,11 @@ fn surface_is_singularity(k: &Kernel, surface: &Surface, uv: Point2) -> Result<b
     }
 }
 
-/// The objects of the solve of [`surface_global_curve_intersect`]: the boundary curve
-/// and the surface, carrying the natural interval / domain that the solver's
-/// identical-solution test reads through upstream's object pointers
-/// (`GetNaturalInterval`, `GetNaturalUVDomain`). The solutions returned name no objects.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum SolveObject {
-    Curve(Extent1d),
-    Surface(Extent2d),
-}
-
-impl SolutionObject for SolveObject {
-    fn kind(&self) -> ObjectKind {
-        match self {
-            Self::Curve(_) => ObjectKind::Curve,
-            Self::Surface(_) => ObjectKind::Surface,
-        }
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        match self {
-            Self::Curve(ivl) => Some(*ivl),
-            Self::Surface(_) => None,
-        }
-    }
-
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        match self {
-            Self::Curve(_) => None,
-            Self::Surface(domain) => Some(*domain),
-        }
-    }
-}
-
 /// The owning-face service of a trimmed cache for [`surface_global_curve_intersect`]'s
-/// solve, on its [`SolveObject`] handles: the cache (the surface's, renamed) and the
+/// solve, on its [`SolverObject`] handles: the cache (the surface's, renamed) and the
 /// caller's classifications of the cache's face.
 struct TrimmedFaceContext<'q, O> {
-    cache: SurfaceCache<SolveObject>,
+    cache: SurfaceCache<SolverObject>,
     face: O,
     queries: &'q dyn FaceQueries<O>,
 }
@@ -2346,37 +2315,37 @@ impl<O> core::fmt::Debug for TrimmedFaceContext<'_, O> {
     }
 }
 
-impl<O: Copy + PartialEq> SurfaceSolveContext<SolveObject> for TrimmedFaceContext<'_, O> {
+impl<O: Copy + PartialEq> SurfaceSolveContext<SolverObject> for TrimmedFaceContext<'_, O> {
     fn build_surface_cache(
         &mut self,
         _: &Kernel,
         _: &Surface,
-        _: Option<SolveObject>,
-    ) -> Result<SurfaceCache<SolveObject>> {
+        _: Option<SolverObject>,
+    ) -> Result<SurfaceCache<SolverObject>> {
         self.cache.map_handles(Ok)
     }
 
-    fn face_queries(&self) -> Option<&dyn FaceQueries<SolveObject>> {
+    fn face_queries(&self) -> Option<&dyn FaceQueries<SolverObject>> {
         Some(self)
     }
 }
 
-impl<O: Copy + PartialEq> FaceQueries<SolveObject> for TrimmedFaceContext<'_, O> {
-    fn face_zone_tol_3d(&self, _: SolveObject) -> Result<f64> {
+impl<O: Copy + PartialEq> FaceQueries<SolverObject> for TrimmedFaceContext<'_, O> {
+    fn face_zone_tol_3d(&self, _: SolverObject) -> Result<f64> {
         self.queries.face_zone_tol_3d(self.face)
     }
 
-    fn face_has_loopuses(&self, _: SolveObject) -> Result<bool> {
+    fn face_has_loopuses(&self, _: SolverObject) -> Result<bool> {
         self.queries.face_has_loopuses(self.face)
     }
 
     fn face_point_classify(
         &self,
         k: &Kernel,
-        _: SolveObject,
+        _: SolverObject,
         uv: Point2,
         src_tol: f64,
-    ) -> Result<(i32, Option<SolveObject>)> {
+    ) -> Result<(i32, Option<SolverObject>)> {
         // (the classification object does not name a solve object)
         Ok((
             self.queries
@@ -2389,10 +2358,10 @@ impl<O: Copy + PartialEq> FaceQueries<SolveObject> for TrimmedFaceContext<'_, O>
     fn face_point_classify_fast_drop(
         &self,
         k: &Kernel,
-        _: SolveObject,
+        _: SolverObject,
         uv: Point2,
         src_tol: f64,
-    ) -> Result<(i32, Option<SolveObject>)> {
+    ) -> Result<(i32, Option<SolverObject>)> {
         Ok((
             self.queries
                 .face_point_classify_fast_drop(k, self.face, uv, src_tol)?
@@ -2405,7 +2374,7 @@ impl<O: Copy + PartialEq> FaceQueries<SolveObject> for TrimmedFaceContext<'_, O>
 /// `surface.GlobalCurveIntersect(domain, curve, interval, tol, solutions)`, which
 /// upstream runs on the surface's one cache: here on a copy of `cache` (the
 /// intersector's cache of `surface`; its handles, which name only the surface, become
-/// the [`SolveObject`] of the surface; a cache naming no surface cannot serve the leaf
+/// the [`SolverObject`] of the surface; a cache naming no surface cannot serve the leaf
 /// solves, so the solve then builds its own, in its own modes). The solve on the copy
 /// runs in `modes`. The solutions, `[t, u, v]` each (their objects and nodes are not
 /// kept).
@@ -2421,8 +2390,8 @@ fn surface_global_curve_intersect<O: Copy + PartialEq>(
     tol: f64,
     queries: Option<&dyn FaceQueries<O>>,
 ) -> Result<Vec<Solution<()>>> {
-    let surface_object = SolveObject::Surface(surface.natural_uv_domain_with_nurb(k)?);
-    let curve_object = SolveObject::Curve(curve.natural_interval());
+    let surface_object = SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(surface.natural_uv_domain_with_nurb(k)?);
+    let curve_object = CurveHandle(curve.natural_interval());
     // a trimmed cache of a face's surface: the solve's point solves classify their
     // fast-drop solutions on that face (GlobalPointSolve -> pFace->PointClassify)
     let face_context = match queries {
@@ -2440,7 +2409,7 @@ fn surface_global_curve_intersect<O: Copy + PartialEq>(
     };
     let found = if let Some(mut face_context) = face_context {
         let mut solve_cache = cache.map_handles(|_| Ok(surface_object))?;
-        surface.global_curve_intersect_from::<SolveObject>(
+        surface.global_curve_intersect_from::<SolverObject>(
             k,
             [Some(curve_object), Some(surface_object)],
             Some(&mut solve_cache),
@@ -2453,7 +2422,7 @@ fn surface_global_curve_intersect<O: Copy + PartialEq>(
         )?
     } else if cache.surface_handle().is_some() {
         let mut solve_cache = cache.map_handles(|_| Ok(surface_object))?;
-        surface.global_curve_intersect_from::<SolveObject>(
+        surface.global_curve_intersect_from::<SolverObject>(
             k,
             [Some(curve_object), Some(surface_object)],
             Some(&mut solve_cache),
@@ -2467,7 +2436,7 @@ fn surface_global_curve_intersect<O: Copy + PartialEq>(
     } else {
         // a cache that does not name its surface cannot serve the leaf solves
         // (sm_GetOriginalSurface reads the tree's owner): the solve builds its own
-        surface.global_curve_intersect::<SolveObject>(
+        surface.global_curve_intersect::<SolverObject>(
             k,
             [curve_object, surface_object],
             domain,
@@ -2514,9 +2483,9 @@ fn surface_drop_and_trim_curve<O: Copy + PartialEq>(
 ) -> Result<DropAndTrim> {
     let r = match cache {
         Some(c) if c.surface_handle().is_some() => {
-            let surface_object = SolveObject::Surface(surface.natural_uv_domain_with_nurb(k)?);
+            let surface_object = SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(surface.natural_uv_domain_with_nurb(k)?);
             let mut trace_cache = c.map_handles(|_| Ok(surface_object))?;
-            surface.drop_and_trim_curve_in::<ObjectHandle, SolveObject>(
+            surface.drop_and_trim_curve_in::<ObjectHandle, SolverObject>(
                 k,
                 Some(&mut trace_cache),
                 domain,

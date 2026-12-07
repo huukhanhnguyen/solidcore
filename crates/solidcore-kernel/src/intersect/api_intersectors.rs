@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local `Unnamed` handle is the shared `SolverObject`.
 //! `SM_API` intersectors: curve/curve, surface/surface, face/face and B-rep/B-rep
 //! intersections and the section of a B-rep by a plane.
 //!
@@ -68,6 +69,7 @@ use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::{Extent1d, ExtentPointType};
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::solution_array::{
     ObjectKind, SolutionArray, SolutionEnd, SolutionObject, SolutionType,
 };
@@ -108,17 +110,6 @@ pub(crate) const CURVE_TOLERANCE: f64 = 0.001;
 /// `SmApiIntersectFaces`' and `SmApiIntersectBreps`' angle tolerance (`dAngTol`, degrees).
 const ANGLE_TOLERANCE_DEG: f64 = 20.0;
 
-/// The solution object of the unnamed curve solves here (their solutions name no
-/// object).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Unnamed;
-
-impl SolutionObject for Unnamed {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Other
-    }
-}
-
 /// The outputs of [`intersect_curves`], one entry per solution.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CurveIntersections {
@@ -148,9 +139,9 @@ pub fn intersect_curves(
 ) -> Result<CurveIntersections> {
     let ivl1 = curve1.natural_interval();
     let solutions = if core::ptr::eq(curve1, curve2) {
-        curve1.global_curve_self_intersect::<Unnamed>(k, &ivl1, CURVE_TOLERANCE, None, None)?
+        curve1.global_curve_self_intersect::<SolverObject>(k, &ivl1, CURVE_TOLERANCE, None, None)?
     } else {
-        curve1.global_curve_intersect::<Unnamed>(
+        curve1.global_curve_intersect::<SolverObject>(
             k,
             &ivl1,
             curve2,
@@ -318,7 +309,7 @@ fn crossings_with_kind(
         Some((a, b)) => (a, b),
         None => (curve1, curve2),
     };
-    let solutions = c1.global_curve_intersect::<Unnamed>(
+    let solutions = c1.global_curve_intersect::<SolverObject>(
         k,
         interval1,
         c2,

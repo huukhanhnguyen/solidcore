@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the silhouette handles are the shared `SolverObject` instead of two local types.
 //! `SmSurface`, part 1: the STEP surface wrapper [`StepSurface`] (`SmSTEPSurface`), the
 //! surface caches (`CacheMakeOrValidate`, the base `CalculateBoundingBox`,
 //! `GetDomainWithContinuity`), the owner and face queries, the evaluation wrappers
@@ -176,6 +177,7 @@ use crate::geom::object::ObjectRef;
 use crate::geom::polar_box::PolarBox;
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::solution_array::{ObjectKind, SolutionObject};
+use crate::geom::solver_handles::{NoSurface, SolverObject};
 use crate::geom::tol::{
     is_zero_to_tol, scaled_zero2, tol3d, zone_tol_3d as kernel_zone_tol_3d, ScaledZero,
     SmallTopoType, ANG_TOL_RAD,
@@ -1332,35 +1334,6 @@ pub struct SurfaceBoxes {
     pub pseudo_box: Option<PseudoBox>,
     /// The box of the normal vectors (`pPolarBox`).
     pub polar_box: Option<PolarBox>,
-}
-
-/// The solution object of [`Surface::create_silhouette_curves`]'s surface cache (its
-/// trace solves keep no objects).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SilhouetteObject;
-
-impl SolutionObject for SilhouetteObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
-}
-
-/// The traced curve named by the solutions of [`Surface::create_silhouette_curves`]'s
-/// `GlobalPropertyAnalysis` (upstream's `pCurve`): its natural interval, which
-/// `IdenticalSolutions` scales its merge tolerance by.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SilhouetteCurve {
-    natural_interval: Extent1d,
-}
-
-impl SolutionObject for SilhouetteCurve {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.natural_interval)
-    }
 }
 
 // ---- the SmSurface members of this unit ---------------------------------------------------
@@ -3016,7 +2989,7 @@ impl Surface {
         approx_tol_3d: Option<f64>,
         ang_tol_rad: Option<f64>,
     ) -> Result<(Vec<Curve>, Vec<Curve>)> {
-        let mut cache = get_surface_cache::<SilhouetteObject>(k, self, None)?;
+        let mut cache = get_surface_cache::<NoSurface>(k, self, None)?;
         self.create_silhouette_curves_with_cache(
             k,
             &mut cache,
@@ -3087,9 +3060,7 @@ impl Surface {
                     property_value: None,
                     opt_vectors: &vectors,
                     want_comb: false,
-                    handle: Some(SilhouetteCurve {
-                        natural_interval: ivl,
-                    }),
+                    handle: Some(SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(ivl)),
                 };
                 let solutions = curve
                     .global_property_analysis(

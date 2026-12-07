@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local `Side` handle is the shared `TaggedCurveHandle`.
 //! Curve classification against 3D edges and trimmed face boundaries.
 //!
 //! Upstream: `source/SMLib/src/SmCurveClass.cpp`, `source/SMLib/inc/SmCurveClass.h`.
@@ -44,9 +45,8 @@ use crate::geom::context::ALL_MARKS;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::SolverOperation;
-use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionEnd, SolutionObject, SolutionType,
-};
+use crate::geom::solver_handles::TaggedCurveHandle;
+use crate::geom::solution_array::{Solution, SolutionEnd, SolutionType};
 use crate::geom::tol::{
     coincidence_tol_3d, contact_tol_3d, within_coincidence_tol, xsect_tol3d,
     xsect_tol_3d_from_zones,
@@ -186,24 +186,10 @@ impl Default for IntersectEdgesOptions {
     }
 }
 
-/// The source and target curves of a curve/curve intersection here, with their
-/// natural intervals (upstream's objects are the curves, whose natural intervals
-/// `IdenticalSolutions` reads).
-#[derive(Clone, Copy, PartialEq)]
-enum Side {
-    Source(Extent1d),
-    Target(Extent1d),
-}
-impl SolutionObject for Side {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        match self {
-            Self::Source(ivl) | Self::Target(ivl) => Some(*ivl),
-        }
-    }
-}
+/// Tags of the source and target curves of a curve/curve intersection here: upstream's objects are the curves, whose
+/// natural intervals `IdenticalSolutions` reads.
+const SOURCE_TAG: u8 = 0;
+const TARGET_TAG: u8 = 1;
 
 fn curve<O: ClassObject>(g: &impl ClassGeometry<O>, handle: O) -> Result<&Curve> {
     g.curve(handle)
@@ -239,7 +225,7 @@ fn checked_vertex_drop(
     ))?
     .unwrap_or_default())
 }
-fn named<O: Copy>(s: &Solution<Side>, source: O, target: O) -> Solution<O> {
+fn named<O: Copy>(s: &Solution<TaggedCurveHandle>, source: O, target: O) -> Solution<O> {
     let mut out = Solution::new();
     out.solution_type = s.solution_type;
     out.num_variables = s.num_variables;
@@ -248,10 +234,7 @@ fn named<O: Copy>(s: &Solution<Side>, source: O, target: O) -> Solution<O> {
     out.end = s.end;
     out.nodes = s.nodes;
     for (to, from) in out.objects.iter_mut().zip(s.objects) {
-        *to = from.map(|x| match x {
-            Side::Source(_) => source,
-            Side::Target(_) => target,
-        });
+        *to = from.map(|x| if x.tag() == SOURCE_TAG { source } else { target });
     }
     out
 }
@@ -757,7 +740,7 @@ impl<O: ClassObject> CurveClassification<O> {
         source_zone: f64,
         edge: &BoundaryEdge<O>,
         options: IntersectEdgesOptions,
-        source_cache: &mut Option<CurveCache<Side>>,
+        source_cache: &mut Option<CurveCache<TaggedCurveHandle>>,
     ) -> Result<(Vec<Solution<O>>, f64)> {
         let target = curve(geometry, edge.curve)?;
         let edge_zone = edge.zone_tol_3d;
@@ -912,8 +895,8 @@ impl<O: ClassObject> CurveClassification<O> {
                     within,
                     &CurveIntersectOptions {
                         handles: [
-                            Some(Side::Source(working.natural_interval())),
-                            Some(Side::Target(target.natural_interval())),
+                            Some(TaggedCurveHandle(SOURCE_TAG, working.natural_interval())),
+                            Some(TaggedCurveHandle(TARGET_TAG, target.natural_interval())),
                         ],
                         ..CurveIntersectOptions::default()
                     },
@@ -1086,10 +1069,10 @@ impl<O: ClassObject> CurveClassification<O> {
         }
         // `GetOrCreateObjectCache(SM_OC_CURVE, ..)` then `NER(pCC)`: a failed cache
         // build (e.g. a degenerate source) is a NULL cache, SM_ERR_NULL_POINTER.
-        let cache = match make_curve_cache::<Side>(
+        let cache = match make_curve_cache::<TaggedCurveHandle>(
             k,
             source,
-            Some(Side::Source(source.natural_interval())),
+            Some(TaggedCurveHandle(SOURCE_TAG, source.natural_interval())),
         ) {
             Ok(c) => c,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -1328,8 +1311,8 @@ impl<O: ClassObject> CurveClassification<O> {
             tol2d,
             &CurveIntersectOptions {
                 handles: [
-                    Some(Side::Source(source.natural_interval())),
-                    Some(Side::Target(trim.natural_interval())),
+                    Some(TaggedCurveHandle(SOURCE_TAG, source.natural_interval())),
+                    Some(TaggedCurveHandle(TARGET_TAG, trim.natural_interval())),
                 ],
                 ..CurveIntersectOptions::default()
             },
@@ -1668,7 +1651,7 @@ mod tests {
                 zone_tol_3d: 1e-6,
                 seam: None,
             };
-            let solve = |cache: &mut Option<CurveCache<Side>>| {
+            let solve = |cache: &mut Option<CurveCache<TaggedCurveHandle>>| {
                 cc.edge_solutions(
                     &k,
                     &geometry,

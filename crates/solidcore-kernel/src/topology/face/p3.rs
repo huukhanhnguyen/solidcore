@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local `CurveHandle` was replaced by the shared one in `geom/solver_handles.rs`.
 //! `SmFace`, part 3: loop orientation, UV trim curve creation, the face/face
 //! intersection, degeneracy and lamina tests, composite boundary curves, tolerance
 //! setting and change notification.
@@ -117,7 +118,8 @@ use crate::geom::extent1d::{Extent1d, ExtentPointType};
 use crate::geom::extent2d::{Extent2d, SS_UMAX, SS_UMIN, SS_VMAX, SS_VMIN};
 use crate::geom::extent3d::Extent3d;
 use crate::geom::object::{NotifyOperation, ObjectRef};
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionObject, MAX_TREES};
+use crate::geom::solution_array::{Solution, MAX_TREES};
+use crate::geom::solver_handles::CurveHandle;
 use crate::geom::tol::{xsect_tol3d, xsect_tol_3d_from_zones};
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::sqrt as sm_sqrt;
@@ -1562,20 +1564,6 @@ impl ClassGeometry<EntityRef> for EdgeGeometry<'_> {
     }
     fn topology_handle(&self, e: EntityRef) -> Option<EntityRef> {
         Some(e)
-    }
-}
-
-/// The curve objects of [`is_degenerate`]'s coincidence solutions (upstream passes the
-/// edge curves): their natural intervals.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
     }
 }
 

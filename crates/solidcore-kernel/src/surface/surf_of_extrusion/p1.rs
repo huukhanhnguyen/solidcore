@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the curve handle is the shared `SolverObject` (`TaggedCurveHandle`) instead of a local type.
 //! `SmSurfOfExtrusion`, part 1: the surface object ([`SurfOfExtrusion`]) with its
 //! constructors, equality, STEP domain adjustment and reparameterisation, the
 //! STEP / NURB parameter conversions, STEP evaluation and inversion, the NURB build
@@ -135,8 +136,9 @@ use crate::geom::geom_utility::p1::{
 };
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType,
+    Solution, SolutionArray, SolutionObject, SolutionType,
 };
+use crate::geom::solver_handles::TaggedCurveHandle;
 use crate::geom::tol::{are_same, is_zero, is_zero_to_tol};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
@@ -265,31 +267,12 @@ fn first(v: &[Vec3]) -> Result<Vec3> {
     })
 }
 
-/// A handle naming a curve in the curve solves' solutions (upstream's curve
-/// pointer): `id` tells the objects apart (the generator, its cache's analytic
-/// replacement, the directrix line), `ivl` answers `GetNaturalInterval`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle {
-    id: u8,
-    ivl: Extent1d,
-}
-
-impl CurveHandle {
-    /// The generator `c` (`id` 0) and its cache's analytic replacement (`id` 1).
-    fn gen_pair(c: &Curve) -> (Self, Self) {
-        let ivl = c.natural_interval();
-        (Self { id: 0, ivl }, Self { id: 1, ivl })
-    }
-}
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.ivl)
-    }
+/// The generator `c` (tag 0) and its cache's analytic replacement (tag 1): handles naming a
+/// curve in the curve solves' solutions (upstream's curve pointer), the tag telling the objects
+/// apart (the generator, its cache's analytic replacement, the directrix line).
+fn gen_pair(c: &Curve) -> (TaggedCurveHandle, TaggedCurveHandle) {
+    let ivl = c.natural_interval();
+    (TaggedCurveHandle(0, ivl), TaggedCurveHandle(1, ivl))
 }
 
 // ---- results ---------------------------------------------------------------------------
@@ -1482,8 +1465,8 @@ impl SurfOfExtrusion {
         if matches!(gen.kind(), CurveKind::Hyperbola(_) | CurveKind::Parabola(_)) {
             adjust_generator_interval(k, &mut gen, &ivl, self.owner_ivl())?;
         }
-        let (this, analytic) = CurveHandle::gen_pair(&gen);
-        let solutions = gen.global_point_solve_step::<CurveHandle>(
+        let (this, analytic) = gen_pair(&gen);
+        let solutions = gen.global_point_solve_step::<TaggedCurveHandle>(
             k,
             &ivl,
             SolverOperation::Intersect,
@@ -1619,8 +1602,8 @@ impl SurfOfExtrusion {
         let point_in_plane = test_point + point_in_plane_param * line_vec;
 
         // Now solve the problem for TestPoint projected to GenCurvePlane
-        let (gen_handle, analytic_handle) = CurveHandle::gen_pair(gen);
-        let solutions = gen.global_point_solve::<CurveHandle>(
+        let (gen_handle, analytic_handle) = gen_pair(gen);
+        let solutions = gen.global_point_solve::<TaggedCurveHandle>(
             k,
             &ivl,
             op,
@@ -1771,17 +1754,11 @@ impl SurfOfExtrusion {
 
                 if needs_more || params.is_empty() {
                     let line_curve = Curve::from(line);
-                    let (gen_handle, gen_analytic) = CurveHandle::gen_pair(gen);
+                    let (gen_handle, gen_analytic) = gen_pair(gen);
                     let line_ivl = line_curve.natural_interval();
-                    let line_handle = CurveHandle {
-                        id: 2,
-                        ivl: line_ivl,
-                    };
-                    let line_analytic = CurveHandle {
-                        id: 3,
-                        ivl: line_ivl,
-                    };
-                    params = match gen.global_curve_intersect::<CurveHandle>(
+                    let line_handle = TaggedCurveHandle(2, line_ivl);
+                    let line_analytic = TaggedCurveHandle(3, line_ivl);
+                    params = match gen.global_curve_intersect::<TaggedCurveHandle>(
                         k,
                         &curve_domain,
                         &line_curve,
@@ -1995,14 +1972,11 @@ fn global_curve_solve_projected(
     other_ivl: &Extent1d,
     tol: f64,
     unit_vec: Vec3,
-) -> Result<SolutionArray<CurveHandle>> {
-    let (gen_handle, _) = CurveHandle::gen_pair(gen);
-    let other_handle = CurveHandle {
-        id: 4,
-        ivl: other.natural_interval(),
-    };
+) -> Result<SolutionArray<TaggedCurveHandle>> {
+    let (gen_handle, _) = gen_pair(gen);
+    let other_handle = TaggedCurveHandle(4, other.natural_interval());
     let vecs = [unit_vec];
-    gen.global_curve_solve::<CurveHandle>(
+    gen.global_curve_solve::<TaggedCurveHandle>(
         k,
         gen_ivl,
         other,
@@ -3163,7 +3137,7 @@ mod tests {
             .unwrap();
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let drop = |v: Option<Vec3>| {
-            s.drop_point_fast::<CurveHandle>(
+            s.drop_point_fast::<TaggedCurveHandle>(
                 &k,
                 &dom,
                 SolverOperation::Intersect,

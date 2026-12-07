@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local `BoundaryObject` handle is the shared `SolverObject`.
 //! Natural-boundary and surface/volume discontinuity curve classifications.
 //!
 //! Upstream: `source/SMLib/src/SmCurveClass.cpp`, `source/SMLib/inc/SmCurveClass.h`.
@@ -49,8 +50,8 @@ use crate::error::{ignore_status, ignored, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::SolverOperation;
-use crate::geom::solution_array::{ObjectKind, SolutionObject};
-use crate::geom::solution_array::{Solution, SolutionType};
+use crate::geom::solution_array::{ObjectKind, Solution, SolutionType};
+use crate::geom::solver_handles::{SolverObject, TaggedCurveHandle};
 use crate::geom::tol::{
     are_parallel, are_perpendicular, eff_zero_param, xsect_tol_3d_from_zones, zone_tol_3d,
     SmallTopoType,
@@ -70,40 +71,10 @@ use crate::surface::surface::p5::DropPointOptions;
 use crate::surface::surface::{Surface, SurfaceKind};
 use crate::surface::volume::{Discontinuities3d, Volume};
 
-/// Solution-object tag: 0/2 the classification curve (and its analytic replacement),
-/// 1/3 the boundary curve (and its analytic replacement), [`PLANE_TAG`] a boundary
-/// plane; with the natural interval of the curve or the natural UV domain of the
-/// plane (upstream's objects are the curves and the plane, whose parameter intervals
+/// Solution-object tag of the boundary objects (a [`SolverObject`]): 0/2 the classification curve (and its analytic replacement),
+/// 1/3 the boundary curve (and its analytic replacement), [`PLANE_TAG`] a boundary plane; with the natural interval of the
+/// curve or the natural UV domain of the plane (upstream's objects are the curves and the plane, whose parameter intervals
 /// `IdenticalSolutions` reads).
-#[derive(Clone, Copy, PartialEq)]
-struct BoundaryObject(u8, Extent1d, Extent2d);
-impl BoundaryObject {
-    /// Curve `tag` with natural interval `ivl`.
-    fn curve(tag: u8, ivl: Extent1d) -> Self {
-        Self(tag, ivl, Extent2d::new())
-    }
-
-    /// The boundary plane with natural UV domain `domain`.
-    fn plane(domain: Extent2d) -> Self {
-        Self(PLANE_TAG, Extent1d::new(), domain)
-    }
-}
-impl SolutionObject for BoundaryObject {
-    fn kind(&self) -> ObjectKind {
-        if self.0 == PLANE_TAG {
-            ObjectKind::Surface
-        } else {
-            ObjectKind::Curve
-        }
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        (self.0 != PLANE_TAG).then_some(self.1)
-    }
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        (self.0 == PLANE_TAG).then_some(self.2)
-    }
-}
-
 const PLANE_TAG: u8 = 4;
 
 /// Native volume solution slots 4 and 5 borrow one 20-solution buffer (WR-155).
@@ -194,7 +165,7 @@ fn insert_solutions<O: ClassObject>(
     k: &Kernel,
     geometry: &impl ClassGeometry<O>,
     cc: &mut CurveClassification<O>,
-    solutions: &mut [Solution<BoundaryObject>],
+    solutions: &mut [Solution<SolverObject>],
     index: usize,
     kind: ClassObjectKind,
     tol: f64,
@@ -214,7 +185,7 @@ fn insert_solutions<O: ClassObject>(
             num_objects: s.num_objects,
             objects: s.objects.map(|o| {
                 o.and_then(|b| {
-                    if b.0 == 0 || b.0 == 2 {
+                    if b.tag() == 0 || b.tag() == 2 {
                         curve
                     } else {
                         Some(target)
@@ -245,14 +216,14 @@ fn plane_intersections(
     plane: &Surface,
     curve: &Curve,
     tol: f64,
-) -> Result<Vec<Solution<BoundaryObject>>> {
+) -> Result<Vec<Solution<SolverObject>>> {
     let natural = curve.natural_interval();
     Ok(plane
         .global_curve_intersect(
             k,
             [
-                BoundaryObject::curve(0, natural),
-                BoundaryObject::plane(plane.natural_uv_domain_with_nurb(k)?),
+                TaggedCurveHandle(0, natural),
+                SolverObject::new(ObjectKind::Surface, PLANE_TAG, 0).with_uv_domain(plane.natural_uv_domain_with_nurb(k)?),
             ],
             &plane.natural_uv_domain_with_nurb(k)?,
             curve,
@@ -322,9 +293,9 @@ fn intersections(
     boundary: &Curve,
     tol: f64,
     fast: bool,
-) -> Result<Vec<Solution<BoundaryObject>>> {
-    let this = BoundaryObject::curve(0, curve.natural_interval());
-    let other = BoundaryObject::curve(1, boundary.natural_interval());
+) -> Result<Vec<Solution<SolverObject>>> {
+    let this = TaggedCurveHandle(0, curve.natural_interval());
+    let other = TaggedCurveHandle(1, boundary.natural_interval());
     if fast {
         if let CurveKind::Line(line) = boundary.kind() {
             let r =
@@ -360,8 +331,8 @@ fn intersections(
             &CurveIntersectOptions {
                 handles: [Some(this), Some(other)],
                 analytic_handles: [
-                    Some(BoundaryObject::curve(2, this.1)),
-                    Some(BoundaryObject::curve(3, other.1)),
+                    Some(TaggedCurveHandle(2, curve.natural_interval())),
+                    Some(TaggedCurveHandle(3, boundary.natural_interval())),
                 ],
                 ..Default::default()
             },
@@ -570,7 +541,7 @@ impl<O: ClassObject> CurveClassification<O> {
                     },
                     if inside { Some(handle) } else { None },
                 );
-            } else if let Some(drop) = ignored(surface.drop_point::<BoundaryObject>(
+            } else if let Some(drop) = ignored(surface.drop_point::<SolverObject>(
                 k,
                 cpv[0],
                 &domain,
@@ -675,7 +646,7 @@ impl<O: ClassObject> CurveClassification<O> {
             });
         }
         let geometry = &WithTemporaries::curves(geometry, &boundaries);
-        let mut solutions: [Vec<Solution<BoundaryObject>>; 4] =
+        let mut solutions: [Vec<Solution<SolverObject>>; 4] =
             core::array::from_fn(|_| Vec::new());
         for (ii, boundary) in boundaries.iter().enumerate() {
             let mut sols = intersections(k, curve, &self.interval(), boundary, tol, uv)?;
@@ -764,7 +735,7 @@ impl<O: ClassObject> CurveClassification<O> {
                     })
                     .map(|c| c.evaluate_uv_point(k, first.start.t_param()))
                     .transpose()?;
-                let drop = ignored(surface.drop_point::<BoundaryObject>(
+                let drop = ignored(surface.drop_point::<SolverObject>(
                     k,
                     curve.evaluate_point(k, t)?,
                     &domain,
@@ -898,7 +869,7 @@ impl<O: ClassObject> CurveClassification<O> {
         let nv = d.v.params.len();
         let nw = d.w.params.len();
         let geometry = &WithTemporaries::surfaces(geometry, &planes);
-        let mut solutions: [Vec<Solution<BoundaryObject>>; 6] =
+        let mut solutions: [Vec<Solution<SolverObject>>; 6] =
             core::array::from_fn(|_| Vec::new());
         for (i, plane) in planes.iter().enumerate() {
             // Native uses the curve's natural interval (not the classification interval).

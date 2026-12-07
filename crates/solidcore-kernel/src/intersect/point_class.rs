@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local `VolumeHandle` is the shared `NoVolume`.
 //! Point classification: the relation between a point and the object (vertex, edge,
 //! face, region, curve, surface, volume or point) it lies on or near, with the
 //! object's parameters at the point, the gap, and the surf/surf/surf point used by the
@@ -194,7 +195,8 @@ use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::object::{self, ObjectRef};
-use crate::geom::solution_array::{ObjectKind, SolutionEnd, SolutionObject};
+use crate::geom::solution_array::SolutionEnd;
+use crate::geom::solver_handles::NoVolume;
 use crate::geom::tol::{
     xsect_tol3d, xsect_tol_3d_from_zones, zone_tol3d, zone_tol_3d, SmallTopoType, UNINIT_TOL,
     ZONE_TOL_3D,
@@ -2673,17 +2675,6 @@ fn face_point_test_on(b: &Brep, f: FaceId, surface: &Surface) -> Result<bool> {
     })
 }
 
-/// The solution handle of the volume point solve, whose solutions never leave
-/// [`volume_global_point_solve`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct VolumeHandle;
-
-impl SolutionObject for VolumeHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Volume
-    }
-}
-
 /// `SmVolume::GlobalPointSolve(point, bFoundAnswer, solutions, &domain)` (compounding,
 /// the default): the start of the first solution when one was found. A found answer
 /// without a solution (upstream then reads past the empty array) is `SM_ERR`.
@@ -2694,7 +2685,7 @@ fn volume_global_point_solve(
     param_domain: &Extent3d,
 ) -> Result<Option<SolutionEnd>> {
     let (found, solutions) =
-        volume.global_point_solve(k, point, Some(param_domain), true, VolumeHandle)?;
+        volume.global_point_solve(k, point, Some(param_domain), true, NoVolume)?;
     if !found {
         return Ok(None);
     }

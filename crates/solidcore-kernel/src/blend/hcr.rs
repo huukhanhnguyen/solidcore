@@ -101,7 +101,8 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::grid::Grid;
 use crate::geom::object::ObjectRef;
-use crate::geom::solution_array::{ObjectKind, SolutionObject, SolutionType};
+use crate::geom::solution_array::{ObjectKind, SolutionType};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{are_same, xsect_tol_3d_from_zones, zone_tol3d, UNINIT_TOL};
 use crate::geom::tree::{NodeGeomType, Tree};
 use crate::intersect::curve_class::p1::CurveClassification;
@@ -626,17 +627,6 @@ fn face_surface_cache(
     Ok(Some(ListedCache::Fetched(cache.into_base())))
 }
 
-/// The handle a silhouette trace's surface cache names the scene's entities by (the
-/// [`entity_handles`] index); its solves keep no objects.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SilhouetteHandle(usize);
-
-impl SolutionObject for SilhouetteHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
-}
-
 /// `smsurf_GetSurfaceCache` of `surface`, the surface of scene face `f` (an evaluation
 /// copy), built through that face with its tree (`GetTree`, through the face), for
 /// `CreateSilhouetteCurves`; `None` when the cache or its tree fails (upstream's call
@@ -651,17 +641,20 @@ fn silhouette_cache(
     scene: &mut Brep,
     f: FaceId,
     surface: &Surface,
-) -> Result<Option<SurfaceCache<SilhouetteHandle>>> {
+) -> Result<Option<SurfaceCache<SolverObject>>> {
     let (to_handle, to_entity) = entity_handles(scene);
+    // The handle a silhouette trace's surface cache names the scene's entities by: the
+    // [`entity_handles`] index as `id`; its solves keep no objects.
     let handle_of = |e| {
         to_handle
             .get(&e)
             .copied()
-            .map(SilhouetteHandle)
+            .map(|index| SolverObject::new(ObjectKind::Surface, 0, index as u64))
             .ok_or(undefined("cache entity"))
     };
-    let entity_of = |h: SilhouetteHandle| {
-        h.0.checked_sub(ENTITY_HANDLE_BASE)
+    let entity_of = |h: SolverObject| {
+        (h.id() as usize)
+            .checked_sub(ENTITY_HANDLE_BASE)
             .and_then(|i| to_entity.get(i))
             .copied()
             .ok_or(undefined("cache handle"))

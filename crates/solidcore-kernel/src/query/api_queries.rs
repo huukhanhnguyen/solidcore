@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local curve handle type was replaced by the shared `SolverObject` of `geom/solver_handles.rs`.
 //! Public closest-point, boundary, bounding-box and classification queries.
 //!
 //! Upstream: `source/SM_API/src/SmApiQueries.cpp`, `source/SM_API/inc/SmApiQueries.h`,
@@ -55,6 +56,7 @@ use crate::error::query::QueryFailure;
 use crate::error::{ignored, EntityRef, Result, SolidError};
 use crate::geom::attribute::ObjectKey;
 use crate::geom::extent1d::Extent1d;
+use crate::geom::solver_handles::{SolverObject, TaggedCurveHandle};
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::{
@@ -120,23 +122,12 @@ pub struct SurfaceClosestPoint {
     pub uvs: Vec<Point2>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-struct CurveHandle(u8, Option<Extent1d>);
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        self.1
-    }
-}
-
 fn curve_solutions(
     k: &Kernel,
     curve: &Curve,
     point: Point3,
     requested: SolutionRequested,
-) -> Result<SolutionArray<CurveHandle>> {
+) -> Result<SolutionArray<SolverObject>> {
     curve.global_point_solve(
         k,
         &curve.natural_interval(),
@@ -145,8 +136,8 @@ fn curve_solutions(
         crate::geom::tol::ZONE_TOL_3D,
         requested,
         &GlobalPointSolveOptions {
-            handle: Some(CurveHandle(0, Some(curve.natural_interval()))),
-            analytic_handle: Some(CurveHandle(1, None)),
+            handle: Some(TaggedCurveHandle(0, curve.natural_interval())),
+            analytic_handle: Some(SolverObject::new(ObjectKind::Curve, 1, 0)),
             ..GlobalPointSolveOptions::default()
         },
     )

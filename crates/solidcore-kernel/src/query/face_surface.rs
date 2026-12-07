@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local surface handle type was replaced by the shared `SolverObject` of `geom/solver_handles.rs`.
 //! Face-aware surface queries without exposing cache-service plumbing: a face's surface
 //! intersected with a tool surface, the feet of points on a face's untrimmed surface, and where a
 //! whole line meets a face.
@@ -16,7 +17,8 @@
 use crate::error::query::QueryFailure;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, SolutionObject, SolutionType};
+use crate::geom::solution_array::{ObjectKind, SolutionType};
+use crate::geom::solver_handles::SolverObject;
 use crate::nurbs::knots::Side;
 use crate::query::brep::BrepFaceServices;
 use crate::surface::extend::Continuity;
@@ -84,20 +86,6 @@ pub struct FaceLineHit {
     pub point: Point3,
 }
 
-/// The face surface a line solve names ([`face_line_hits`]): its natural (u, v) domain, the one
-/// thing the solve reads of it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct LineSurface(Extent2d);
-
-impl SolutionObject for LineSurface {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        Some(self.0)
-    }
-}
-
 /// Where the whole line through `through` along `direction` (both ways, any length but not
 /// none) meets face `id` within its trim, ordered along the line: the face's line intersection
 /// ([`face::p4::global_line_intersect`] over the face's (u, v) domain, every solution, at the
@@ -123,7 +111,9 @@ pub fn face_line_hits(
     let (o, d) = (line.origin(), line.direction());
     let surface = face::surface(brep, id)?
         .ok_or_else(|| SolidError::invalid_input(OP, "a face without a surface"))?;
-    let handle = LineSurface(surface.natural_uv_domain_with_nurb(k)?);
+    // The face surface a line solve names: its natural (u, v) domain, the one thing the solve reads of it.
+    let handle = SolverObject::new(ObjectKind::Surface, 0, 0)
+        .with_uv_domain(surface.natural_uv_domain_with_nurb(k)?);
     let domain = face::uv_domain(brep, id)?;
     let tolerance = face::tolerance(brep, id)?;
     let solutions = face::p4::global_line_intersect(

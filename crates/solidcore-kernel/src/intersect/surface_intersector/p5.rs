@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the module-local IntersectionSurface handle is the shared SolverObject.
 //! `SmSurfaceIntersector`, part 5: the top level surface/surface intersection
 //! ([`do_intersection`]) and its grazing-box shortcut
 //! ([`SurfaceIntersector::grazing_box_process`]).
@@ -7,7 +8,7 @@
 //! | Rust                                                  | Upstream                      |
 //! |-------------------------------------------------------|-------------------------------|
 //! | [`do_intersection`], [`AdvSurfaceIntersector::do_intersection_with_caches`] | `DoIntersection` |
-//! | [`intersection_surface_caches`], [`IntersectionSurface`] | the `smsurf_GetSurfaceCache` / `GetTree` calls at the top of `DoIntersection` |
+//! | [`intersection_surface_caches`], [`SolverObject`] | the `smsurf_GetSurfaceCache` / `GetTree` calls at the top of `DoIntersection` |
 //! | [`SurfaceIntersector::grazing_box_process`], [`GrazingBox`] | `GrazingBoxProcess`     |
 //!
 //! Deviations:
@@ -104,7 +105,8 @@ use crate::geom::extent1d::ExtentPointType;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{GlobalSolve, SolutionRequested, SolveRequest, SolverOperation};
-use crate::geom::solution_array::{SolutionArray, SolutionObject};
+use crate::geom::solution_array::{ObjectKind, SolutionArray, SolutionObject};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::is_zero_to_tol;
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
@@ -213,21 +215,6 @@ fn intersection_surface_caches_in<O: Copy + PartialEq>(
         caches.push(get(si.surface(SrfIndex::Second), h2)?);
     }
     Ok(caches)
-}
-
-/// The surface handles of the caches [`do_intersection`] builds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IntersectionSurface {
-    /// The first surface.
-    First,
-    /// The second surface.
-    Second,
-}
-
-impl SolutionObject for IntersectionSurface {
-    fn kind(&self) -> crate::geom::solution_array::ObjectKind {
-        crate::geom::solution_array::ObjectKind::Surface
-    }
 }
 
 impl SurfaceIntersector<'_> {
@@ -400,15 +387,18 @@ pub fn do_intersection(
     crate::profile::profile_scope!(k, "intersect::ssi::do_intersection");
     let surfaces = [surface1, surface2];
     let run = || -> Result<SurfaceIntersection> {
-        let mut caches: Vec<SurfaceCache<IntersectionSurface>>;
-        let mut ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> =
+        let mut caches: Vec<SurfaceCache<SolverObject>>;
+        let mut ssi: AdvSurfaceIntersector<'_, '_, SolverObject> =
             AdvSurfaceIntersector::new(k, surface1, uv_domain1, surface2, uv_domain2, false)?;
         ssi.base
             .set_use_surface_edges(use_surface_edges[0], use_surface_edges[1]);
         caches = intersection_surface_caches(
             k,
             &ssi.base,
-            [IntersectionSurface::First, IntersectionSurface::Second],
+            [
+                SolverObject::new(ObjectKind::Surface, 0, 0),
+                SolverObject::new(ObjectKind::Surface, 1, 0),
+            ],
         )?;
         ssi.do_intersection_with_caches(k, &mut caches, opt_approx_tol_3d, opt_ang_tol_rad)
     };
@@ -479,7 +469,7 @@ fn intersection_tolerance(
     }
     let [s1, s2] = surfaces;
     let [d1, d2] = domains;
-    let ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> =
+    let ssi: AdvSurfaceIntersector<'_, '_, SolverObject> =
         AdvSurfaceIntersector::new(k, s1, d1, s2, d2, false)?;
     Ok(ssi.base.this_approx_tol_3d)
 }
@@ -1584,14 +1574,17 @@ mod tests {
         let d1 = sphere.natural_uv_domain_with_nurb(k).unwrap();
         let d2 = plane.natural_uv_domain_with_nurb(k).unwrap();
         // as `do_intersection`, with the bound lowered
-        let mut caches: Vec<SurfaceCache<IntersectionSurface>>;
-        let mut ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> =
+        let mut caches: Vec<SurfaceCache<SolverObject>>;
+        let mut ssi: AdvSurfaceIntersector<'_, '_, SolverObject> =
             AdvSurfaceIntersector::new(k, &sphere, &d1, &plane, &d2, false).unwrap();
         ssi.base.start_loop_trace_steps = steps;
         caches = intersection_surface_caches(
             k,
             &ssi.base,
-            [IntersectionSurface::First, IntersectionSurface::Second],
+            [
+                SolverObject::new(ObjectKind::Surface, 0, 0),
+                SolverObject::new(ObjectKind::Surface, 1, 0),
+            ],
         )
         .unwrap();
         ssi.do_intersection_with_caches(k, &mut caches, None, None)

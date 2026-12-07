@@ -725,12 +725,13 @@ impl SurfOfRevolution {
         };
 
         // drop the rotated point to the generator curve
-        let gen_handle = TaggedCurveHandle(0, gen.natural_interval());
+        let gen_interval = gen.natural_interval();
+        let gen_handle = TaggedCurveHandle(0, gen_interval);
         let opts = GlobalPointSolveOptions {
             target_distance,
             opt_vectors: None,
             handle: Some(gen_handle),
-            analytic_handle: Some(TaggedCurveHandle(2, gen_handle.1)),
+            analytic_handle: Some(TaggedCurveHandle(2, gen_interval)),
             zone_tol_3d: None,
         };
         let gen_solutions = gen.global_point_solve(

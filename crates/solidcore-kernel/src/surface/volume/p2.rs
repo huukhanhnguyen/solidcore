@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the inverse point maps use the shared `NoVolume` handle instead of a local `NoHandle`.
 // Modified by Molding (a fork of solidcore, Apache-2.0): function bodies in this file were replaced by
 // `panic!("not supported in this build (Molding)")` because this build never creates offset, blend or
 // volume surfaces. The original file is in the upstream solidcore repository; see NOTICE.
@@ -75,7 +76,7 @@ use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::local_solve_nd::{BoundaryHandler, LocalSolveNd};
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType,
+    Solution, SolutionArray, SolutionObject, SolutionType,
 };
 use crate::geom::transform::Transform;
 use crate::geom::vector3d::{Point3, Vec3};
@@ -146,16 +147,6 @@ pub struct InvPoints {
     pub points: Vec<Point3>,
     /// `rdGaps`, one per point.
     pub gaps: Vec<f64>,
-}
-
-/// The solution handle of the inverse point maps, whose solutions never leave them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct NoHandle;
-
-impl SolutionObject for NoHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Volume
-    }
 }
 
 /// A simple transform volume (the orient maps are simple `SmTransform`s).
@@ -638,6 +629,7 @@ fn read_map_type(db: &mut DatabaseReader) -> Result<i64> { panic!("not supported
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geom::solution_array::ObjectKind;
 
     #[derive(Debug, Clone, Copy, PartialEq)]
     struct Me;
