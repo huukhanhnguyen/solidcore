@@ -2059,6 +2059,7 @@ pub(crate) fn stitch_faces_exact_sweep(
     stitch.making_manifold_solid = true;
     stitch.remove_laminar_slivers = true;
     stitch.strict_tolerance = true;
+    stitch.joins_lie_on_faces = true;
     do_stitching(k, b, &mut stitch, None, None)
 }
 

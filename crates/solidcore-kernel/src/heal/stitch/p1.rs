@@ -987,6 +987,12 @@ pub struct Stitch<'c> {
     /// When true, vertex/edge matching uses `tol_3d` directly instead of widening to
     /// `max(tol_3d, tol_a + tol_b)` (for sweeps whose walls and caps share exact curves).
     pub(crate) strict_tolerance: bool,
+    /// Not upstream. The caller built the faces so that every edge the stitch joins lies on both of its
+    /// faces within the B-rep's tolerance (a capped linear sweep: the walls are the extrusion of the same
+    /// curves the cap faces are bounded by), so the end-of-operation covers ([`Stitch::finish_joins`]) would
+    /// raise no tolerance and are not run. They cost a certified distance bound per joined edge and face
+    /// (about 130 ms per curved profile loop, 98% of the capped sweep's time).
+    pub(crate) joins_lie_on_faces: bool,
     /// When `Some`, the stitch records what it closed: the entities, the gap it
     /// enclosed, and the tolerance growth its editing applied (not upstream,
     /// solidcore#2975). Nothing else changes.
@@ -1363,6 +1369,7 @@ impl<'c> Stitch<'c> {
             making_manifold_solid: true,
             remove_laminar_slivers: false,
             strict_tolerance: false,
+            joins_lie_on_faces: false,
             report_gaps: None,
             pending_covers: Vec::new(),
         }

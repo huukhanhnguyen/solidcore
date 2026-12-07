@@ -481,7 +481,11 @@ impl Stitch<'_> {
         let r = self.do_stitching_body(k, b, candidate_vertices, candidate_edges, &mut out);
         // (not upstream, #18166: the joins' covers, on the final trims and faces, while
         // editing is still enabled)
-        let r = self.finish_joins(k, b, r);
+        let r = if self.joins_lie_on_faces {
+            r
+        } else {
+            self.finish_joins(k, b, r)
+        };
         k.context.set_doing_boolean(old_doing_boolean);
         b.set_editing_enabled(old_editing);
         r.map(|()| out)
