@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the operand handle is the shared `SolverObject` instead of `OperandObject`.
 //! Surface-point solving, part 1: the problem data of a surface-point solve
 //! ([`SurfacePointSolver`]), the global solver's construction, closure cache, objective
 //! function, control-net guesses, seam and stride checks, local extremum and boundary
@@ -2244,7 +2245,7 @@ impl<'s> SurfPtSolveStepper<'s> {
 mod tests {
     use super::*;
     use crate::error::{SM_ERR, SM_ERR_NULL_POINTER};
-    use crate::geom::solution_array::OperandObject;
+    use crate::geom::solver_handles::SolverObject;
     use crate::nurbs::math::NOW;
     use crate::surface::curve_bounded_surface::CurveBoundedSurface;
     use crate::surface::plane::Plane;
@@ -2833,7 +2834,7 @@ mod tests {
         let mid_uv = Point2::new(0.5, 0.5);
 
         let global_1_err = cb_plane
-            .global_point_solve_1::<OperandObject>(
+            .global_point_solve_1::<SolverObject>(
                 &fixed_kernel,
                 &unit_dom(),
                 SolverOperation::Signed3dDirectedMaximize,
@@ -2847,7 +2848,7 @@ mod tests {
         assert_eq!(global_1_err.sm_status(), Some(SM_ERR_NULL_POINTER));
 
         let global_err = cb_plane
-            .global_point_solve::<OperandObject>(
+            .global_point_solve::<SolverObject>(
                 &fixed_kernel,
                 None,
                 &unit_dom(),
@@ -2944,7 +2945,7 @@ mod tests {
             assert!(solver.test_point().z.abs() < 10.0);
 
             let global = valid_surface
-                .global_point_solve::<OperandObject>(
+                .global_point_solve::<SolverObject>(
                     &k,
                     None,
                     &unit_dom(),

@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
 //! Complete finite maxima for identical native noncircular open ellipse arcs.
 //!
 //! Not upstream. A strict edge maximum has a zero first derivative and negative
@@ -766,12 +767,13 @@ mod tests {
     fn public_original_ellipse_all_constructs_complete_pairs_and_propagates_refusal() {
         use crate::curve::curve::p9::CurveSolveOptions;
         use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-        use crate::geom::solution_array::OperandObject;
+        use crate::geom::solution_array::ObjectKind;
+        use crate::geom::solver_handles::SolverObject;
         let requested = Extent1d::from_min_max(-12.067776972579878, 65.71806952381752);
         {
             let kernel = Kernel::default();
             let curve = original_ellipse(&kernel);
-            let handle = OperandObject::Curve(0, curve.natural_interval());
+            let handle = SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(curve.natural_interval());
             for scale in [1.0, 2.0] {
                 let normal = [Vec3::Z * scale];
                 let tolerance = 1e-5 * scale * scale;
@@ -914,7 +916,7 @@ mod tests {
             }
         }
         for tolerance in [0.0, 1e-5, 0.5] {
-            let answers = solve::<crate::geom::solution_array::OperandObject>(
+            let answers = solve::<crate::geom::solver_handles::SolverObject>(
                 &kernel,
                 [&curve, &curve],
                 [curve.natural_interval(); 2],

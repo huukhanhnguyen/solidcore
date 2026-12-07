@@ -1,4 +1,4 @@
-// Modified by Molding (a fork of solidcore, Apache-2.0): `NoObject` is the shared `SolverObject` handle (`NoSurface`) instead of its own type.
+// Modified by Molding (a fork of solidcore, Apache-2.0): `NoObject` is the shared `SolverObject` handle (`NoSurface`) instead of its own type, and the operand handle is `SolverObject` instead of `OperandObject`.
 //! `SmSurface`, part 4: the lazy evaluator's normal and cross-section evaluations, the
 //! point-on-normal convergence test, the seam curve and seam test, the global point solve,
 //! the classification of curve/surface intersection points, and the Newton equation sets of
@@ -99,8 +99,9 @@ use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::local_solve_nd::{compute_jacobian, EvalNFunctions};
 use crate::geom::matrix::Matrix;
 use crate::geom::solution_array::{
-    OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, MAX_TREES,
+    ObjectKind, Solution, SolutionArray, SolutionEnd, SolutionObject, MAX_TREES,
 };
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::contact_tol_3d;
 use crate::geom::vector2d::Vec2;
 use crate::geom::vector3d::{asin, sqrt as sm_sqrt};
@@ -1971,7 +1972,7 @@ impl Surface {
                 src_zone_tol_3d,
                 opt_target_distance,
                 requested,
-                Some(OperandObject::Surface(0, self.stand_in_key_domain(k)?)),
+                Some(SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(self.stand_in_key_domain(k)?)),
             )?;
             answer = why;
             found.without_objects()

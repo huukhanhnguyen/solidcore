@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
 //! Complete isolated projected maxima for two bounded affine curve pieces.
 //!
 //! Not upstream. Convexity places every isolated constrained maximum at a corner;
@@ -22,8 +23,9 @@ use crate::geom::global_solver::{
     SolverOperation,
 };
 use crate::geom::solution_array::{
-    OperandObject, ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+    ObjectKind, ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
 };
+use crate::geom::solver_handles::SolverObject;
 use crate::kernel::Kernel;
 use crate::math::Vec3;
 
@@ -324,8 +326,8 @@ pub(super) fn accumulate<O: SolutionObject>(
             retained,
             tolerance,
             [
-                Some(OperandObject::Curve(0, a.natural_interval())),
-                Some(OperandObject::Curve(1, b.natural_interval())),
+                Some(SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(a.natural_interval())),
+                Some(SolverObject::new(ObjectKind::Curve, 1, 0).with_interval(b.natural_interval())),
             ],
         )?
         .without_objects());

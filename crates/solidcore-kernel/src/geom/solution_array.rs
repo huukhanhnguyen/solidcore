@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `OperandObject` removed, its stand-ins are `SolverObject`.
 //! Solver results: a solution end (one point of a solution space), a solution
 //! (single value or range of values over a set of objects) and the sorted,
 //! de-duplicating solution array the global solvers fill.
@@ -49,7 +50,7 @@
 //! | [`SolutionArray::add_sorted_solution`], [`SolutionArray::add_sorted_solution_in`] | `SmSolutionArray::AddSortedSolution` |
 //! | [`SolutionArray::insert_at`], [`SolutionArray::try_insert_at`] | `SmSolutionArray::InsertAt(ULONG, const SmSolution&, ULONG)` |
 //! | [`SolutionArray::remove_at`]                  | `SmSolutionArray::RemoveAt`                                |
-//! | `OperandObject`, `SolutionArray::without_objects` (crate) | the non-null `this` / operand objects of upstream's solves |
+//! | `SolverObject`, `SolutionArray::without_objects` (crate) | the non-null `this` / operand objects of upstream's solves |
 //! | [`SolutionArray::swap`]                       | `SmSolutionArray::Swap`                                    |
 //! | [`SolutionArray::TYPE`], [`SolutionArray::type_code`], [`SolutionArray::type_string`], [`SolutionArray::is_kind_of`] | `SmSolutionArray::GetType`, `GetTypeString`, `IsKindOf` |
 //!
@@ -65,7 +66,7 @@
 //!   ([`Solution::parameter_interval_in`], [`Solution::is_equal_in`],
 //!   [`SolutionArray::add_sorted_solution_in`]). Tree nodes (`m_apNodes`) are opaque
 //!   [`NodeId`]s.
-//!   Solves whose caller gives no handle name `OperandObject` stand-ins internally
+//!   Solves whose caller gives no handle name `SolverObject` stand-ins internally
 //!   (upstream's solutions always name the solve's curves and surfaces, whose
 //!   natural intervals and domains `IdenticalSolutions` / `IsEqual` read) and hand
 //!   the solutions back without objects (`SolutionArray::without_objects`).
@@ -544,45 +545,6 @@ pub trait ParameterDomains<O: SolutionObject> {
 pub struct OwnDomains;
 
 impl<O: SolutionObject> ParameterDomains<O> for OwnDomains {}
-
-/// The solution object a solve names internally when its caller gives no handle
-/// (`None`): upstream's solutions always name the solve's operands (`this` curve or
-/// surface, the other curve, ...), and `IdenticalSolutions` / `IsEqual` merge
-/// solutions within 1/10000th of their natural interval or domain, so the stand-in
-/// reports the operand's natural interval ([`OperandObject::Curve`]) or natural UV
-/// domain ([`OperandObject::Surface`]). The `u8` tells the operands apart. The
-/// caller gets the solutions back without objects
-/// ([`SolutionArray::without_objects`]).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum OperandObject {
-    /// A curve operand and its natural interval.
-    Curve(u8, Extent1d),
-    /// A surface operand and its natural UV domain.
-    Surface(u8, crate::geom::extent2d::Extent2d),
-}
-
-impl SolutionObject for OperandObject {
-    fn kind(&self) -> ObjectKind {
-        match self {
-            Self::Curve(..) => ObjectKind::Curve,
-            Self::Surface(..) => ObjectKind::Surface,
-        }
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        match self {
-            Self::Curve(_, ivl) => Some(*ivl),
-            Self::Surface(..) => None,
-        }
-    }
-
-    fn natural_uv_domain(&self) -> Option<crate::geom::extent2d::Extent2d> {
-        match self {
-            Self::Curve(..) => None,
-            Self::Surface(_, domain) => Some(*domain),
-        }
-    }
-}
 
 /// One point of a solution space (`SmSolutionEnd`): a solution value (typically
 /// a distance) and the parameters of the objects at that point, concatenated in
@@ -1461,10 +1423,10 @@ fn curve_natural_interval<O: SolutionObject>(
     //   overrides it) or AdvSurfaceIntersector's SolveBranch, which store NodesOnly or
     //   leaf solutions with SolutionArray::add; the GlobalSolver instances that call
     //   AddSortedSolution name an interval-carrying CurveHandle (surface::plane::p2) or a
-    //   surface (SurfOfRevolution::drop_point_fast_using's OperandObject::Surface);
+    //   surface (SurfOfRevolution::drop_point_fast_using's SolverObject surface);
     // - SolutionArray::add_sorted_solution over OwnDomains is called only by
     //   SmSurfPtGlobalSolver's seam solutions (surface::surface_point_solve::p2), which
-    //   name the OperandObject::Surface stand-in of Surface::global_point_solve_in;
+    //   name the SolverObject surface stand-in of Surface::global_point_solve_in;
     //   Solution::is_equal, Solution::parameter_interval and
     //   GlobalSolver::identical_solutions over OwnDomains have test callers only.
     // A handle reaching here names no curve the caller can resolve: invalid input.
@@ -1803,7 +1765,7 @@ impl<O: SolutionObject> SolutionArray<O> {
 
     /// The solutions with every object cleared (null pointers), in another handle
     /// type: what a caller that named no objects gets back from a solve that named
-    /// [`OperandObject`]s internally.
+    /// [`SolverObject`](crate::geom::solver_handles::SolverObject)s internally.
     #[must_use]
     pub(crate) fn without_objects<P: SolutionObject>(&self) -> SolutionArray<P> {
         let mut out = SolutionArray::new();

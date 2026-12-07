@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
 //! `SmCurve`, part 8: the global curve/curve intersector `GlobalCurveIntersect`
 //! (analytic shortcuts, the leaf box intersection test, the coincidence check, the
 //! curve/curve global solve and the heuristics that combine, split, drop and convert
@@ -148,8 +149,9 @@ use crate::geom::global_solver::{
     Branch, GlobalSolve, SolutionRequested, SolveRequest, SolverOperation, MAX_SOLVER_TREES,
 };
 use crate::geom::solution_array::{
-    OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, SolutionType,
+    ObjectKind, Solution, SolutionArray, SolutionEnd, SolutionObject, SolutionType,
 };
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{are_parallel, are_same, scaled_zero2, ScaledZero};
 use crate::geom::tree::Tree;
 use crate::geom::vector3d::Vec3;
@@ -831,22 +833,22 @@ fn goes_away_between(
 /// the other curve (the same object when `other` is this curve, as upstream's
 /// pointers) and their caches' analytic replacements (reporting the natural
 /// interval of the curve they replace).
-pub(crate) fn operand_handles(this: &Curve, other: &Curve) -> [OperandObject; 4] {
+pub(crate) fn operand_handles(this: &Curve, other: &Curve) -> [SolverObject; 4] {
     let this_ivl = this.natural_interval();
     let other_ivl = other.natural_interval();
     if core::ptr::eq(this, other) {
         [
-            OperandObject::Curve(0, this_ivl),
-            OperandObject::Curve(0, this_ivl),
-            OperandObject::Curve(2, this_ivl),
-            OperandObject::Curve(2, this_ivl),
+            SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(this_ivl),
+            SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(this_ivl),
+            SolverObject::new(ObjectKind::Curve, 2, 0).with_interval(this_ivl),
+            SolverObject::new(ObjectKind::Curve, 2, 0).with_interval(this_ivl),
         ]
     } else {
         [
-            OperandObject::Curve(0, this_ivl),
-            OperandObject::Curve(1, other_ivl),
-            OperandObject::Curve(2, this_ivl),
-            OperandObject::Curve(3, other_ivl),
+            SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(this_ivl),
+            SolverObject::new(ObjectKind::Curve, 1, 0).with_interval(other_ivl),
+            SolverObject::new(ObjectKind::Curve, 2, 0).with_interval(this_ivl),
+            SolverObject::new(ObjectKind::Curve, 3, 0).with_interval(other_ivl),
         ]
     }
 }
@@ -1094,8 +1096,8 @@ impl Curve {
         other_interval: &Extent1d,
         dist_tol: f64,
         skip_global_coincidence_check: bool,
-        cache1: &mut Option<CurveCache<OperandObject>>,
-        cache2: &mut Option<CurveCache<OperandObject>>,
+        cache1: &mut Option<CurveCache<SolverObject>>,
+        cache2: &mut Option<CurveCache<SolverObject>>,
     ) -> Result<SolutionArray<O>> {
         let own = operand_handles(self, other);
         let inner = CurveIntersectOptions {

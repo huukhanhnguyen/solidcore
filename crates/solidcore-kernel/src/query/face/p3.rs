@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the operand handle is the shared `SolverObject` instead of `OperandObject`.
 //! `SmFace` queries, part 3: the tight bounding box of a face
 //! (`SmFace::CalculateTightBoundingBox`), the classification of a UV line against a face
 //! (`sm_FaceClassifyUVLine`), the loop bisector `SmFace::ClassifyLoops` classifies a
@@ -169,7 +170,8 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::point_set::PointContainment;
 use crate::geom::pseudo_box::PseudoBox;
-use crate::geom::solution_array::OperandObject;
+use crate::geom::solution_array::ObjectKind;
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{is_degenerate_vec3, scaled_zero2, xsect_tol_3d_from_zones, zone_tol3d};
 use crate::geom::vector2d::Vec2;
 use crate::heal::face_props::{ClassifyLoopIo, ContainmentType, FaceProps, LoopObject, SS_NONE};
@@ -1562,7 +1564,7 @@ fn cell_directed_max(
             .with_seed_net(seed)
             .solve(
                 k,
-                Some(OperandObject::Surface(0, solve_on.stand_in_key_domain(k)?)),
+                Some(SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(solve_on.stand_in_key_domain(k)?)),
             )?;
             Ok(solutions.as_slice().iter().map(|s| s.start).collect())
         } else {

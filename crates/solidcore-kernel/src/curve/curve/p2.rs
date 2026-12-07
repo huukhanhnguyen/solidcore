@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
 //! `SmCurve`, part 2: the curve object ([`Curve`]: a concrete curve kind plus the
 //! owner pointer) with its type queries, equality and owner links, the virtual
 //! interface of `SmCurve` dispatched over the curve kinds (evaluation, knots, ends,
@@ -5591,7 +5592,7 @@ mod tests {
         bbox: Extent3d,
         ends: [Point3; 2],
         max_turning_angle_deg: f64,
-    ) -> (Tree<crate::geom::solution_array::OperandObject>, Branch) {
+    ) -> (Tree<crate::geom::solver_handles::SolverObject>, Branch) {
         use crate::curve::curve_cache::BezierAux1d;
         use crate::geom::tree::{CurveSpanRef, NodeGeomType, TreeOwner};
 
@@ -5622,13 +5623,14 @@ mod tests {
     fn wr35_base_opt_vectors() {
         use crate::curve::curve::p5::make_curve_cache;
         use crate::geom::global_solver::SolveRequest;
-        use crate::geom::solution_array::{OperandObject, SolutionArray};
+        use crate::geom::solution_array::SolutionArray;
+        use crate::geom::solver_handles::SolverObject;
 
         let k_on = Kernel::default();
 
         let crv = cubic();
         let ivl = crv.natural_interval();
-        let cache = make_curve_cache::<OperandObject>(&k_on, &crv, None).unwrap();
+        let cache = make_curve_cache::<SolverObject>(&k_on, &crv, None).unwrap();
         let tree = cache.tree().unwrap();
 
         let mut gs_on = CurvePropertyGs::new(
@@ -5658,7 +5660,7 @@ mod tests {
     #[test]
     fn wr35_angle_minimize_eight_corners_keeps_valid_branch() {
         use crate::curve::curve::p7::PropertyAnalysisOptions;
-        use crate::geom::solution_array::OperandObject;
+        use crate::geom::solver_handles::SolverObject;
 
         let k_on = Kernel::default();
         let ivl = Extent1d::from_min_max(0.0, 1.0);
@@ -5723,7 +5725,7 @@ mod tests {
             })
             .unwrap(),
         );
-        let opts: PropertyAnalysisOptions<'_, OperandObject> = PropertyAnalysisOptions {
+        let opts: PropertyAnalysisOptions<'_, SolverObject> = PropertyAnalysisOptions {
             opt_vectors: &plane_vecs,
             ..PropertyAnalysisOptions::default()
         };
@@ -5805,7 +5807,8 @@ mod tests {
         use crate::curve::curve::p5::make_curve_cache;
         use crate::curve::curve::p7::PropertyAnalysisOptions;
         use crate::geom::global_solver::SolveRequest;
-        use crate::geom::solution_array::{OperandObject, SolutionArray};
+        use crate::geom::solution_array::SolutionArray;
+        use crate::geom::solver_handles::SolverObject;
 
         // Exact 4-span quadratic B-spline for C(t) = (t, 0.5 * (t - 0.5)^2, 0) on [0, 4]:
         // C'(t) . Y = t - 0.5 vanishes uniquely at t = 0.5, while the [2, 4] subtree stays
@@ -5837,7 +5840,7 @@ mod tests {
         );
         let ivl = parabola.natural_interval();
         let k_on = Kernel::default();
-        let cache = make_curve_cache::<OperandObject>(&k_on, &parabola, None).unwrap();
+        let cache = make_curve_cache::<SolverObject>(&k_on, &parabola, None).unwrap();
         let tree = cache.tree().unwrap();
 
         let cases = [
@@ -5845,7 +5848,7 @@ mod tests {
             (CurvePropertyType::MaximaToPlane, vec![Vec3::ZERO, Vec3::Y]),
         ];
         for (prop, vecs) in cases {
-            let opts: PropertyAnalysisOptions<'_, OperandObject> = PropertyAnalysisOptions {
+            let opts: PropertyAnalysisOptions<'_, SolverObject> = PropertyAnalysisOptions {
                 opt_vectors: &vecs,
                 ..PropertyAnalysisOptions::default()
             };

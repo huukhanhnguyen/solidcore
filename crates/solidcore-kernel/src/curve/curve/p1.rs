@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
 //! `SmCurve`, part 1: the global point solver (`GlobalPointSolve`) with the local
 //! solve of its curve/point global solver, the Hermite approximation of a curve by a
 //! piecewise cubic B-spline (`ApproximateCurve`), tessellation by bisection, the
@@ -127,8 +128,9 @@ use crate::geom::global_solver::{
     Branch, GlobalSolve, ObjectZoneTol, SolutionRequested, SolveRequest, SolverOperation,
 };
 use crate::geom::solution_array::{
-    OperandObject, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
 };
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{are_same, is_zero, is_zero_to_tol};
 use crate::geom::tree::{NodeData, Tree};
 use crate::geom::vector3d::{Point3, Vec3};
@@ -1979,8 +1981,8 @@ impl Curve {
             let inner = GlobalPointSolveOptions {
                 target_distance: opts.target_distance,
                 opt_vectors: opts.opt_vectors,
-                handle: Some(OperandObject::Curve(0, ivl)),
-                analytic_handle: Some(OperandObject::Curve(2, ivl)),
+                handle: Some(SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(ivl)),
+                analytic_handle: Some(SolverObject::new(ObjectKind::Curve, 2, 0).with_interval(ivl)),
                 zone_tol_3d: None,
             };
             return Ok(self
@@ -2012,14 +2014,14 @@ impl Curve {
         dist_tol: f64,
         requested: SolutionRequested,
         target_distance: Option<f64>,
-        cache: &mut Option<CurveCache<OperandObject>>,
+        cache: &mut Option<CurveCache<SolverObject>>,
     ) -> Result<SolutionArray<O>> {
         let ivl = self.natural_interval();
         let inner = GlobalPointSolveOptions {
             target_distance,
             opt_vectors: None,
-            handle: Some(OperandObject::Curve(0, ivl)),
-            analytic_handle: Some(OperandObject::Curve(2, ivl)),
+            handle: Some(SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(ivl)),
+            analytic_handle: Some(SolverObject::new(ObjectKind::Curve, 2, 0).with_interval(ivl)),
             zone_tol_3d: None,
         };
         Ok(self

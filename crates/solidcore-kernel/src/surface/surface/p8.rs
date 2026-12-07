@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the operand handle is the shared `SolverObject` instead of `OperandObject`.
 //! Surface coincidence, continuity knots, blends, line/curve intersection and the
 //! point inversion near a singularity.
 //!
@@ -110,9 +111,10 @@ use crate::geom::global_solver::{GlobalSolve, SolutionRequested, SolveRequest, S
 use crate::geom::local_solve_nd::TerminationReason;
 use crate::geom::polar_box::{PolarBox, PolarBoxState};
 use crate::geom::solution_array::{
-    Contact, OperandObject, SideRecord, Solution, SolutionArray, SolutionObject, SolutionType,
+    Contact, SideRecord, Solution, SolutionArray, SolutionObject, SolutionType,
     SortKey,
 };
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::are_same;
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
@@ -509,8 +511,8 @@ fn boundary_intersections(
     crv1: &Curve,
     dom1: &Extent1d,
     tol: f64,
-    cache0: &mut Option<CurveCache<OperandObject>>,
-    cache1: &mut Option<CurveCache<OperandObject>>,
+    cache0: &mut Option<CurveCache<SolverObject>>,
+    cache1: &mut Option<CurveCache<SolverObject>>,
 ) -> Result<SolutionArray<NoObject>> {
     Ok(ignored(
         crv0.global_curve_intersect_unnamed_cached(k, dom0, crv1, dom1, tol, false, cache0, cache1),
@@ -1060,9 +1062,9 @@ impl Surface {
 
         // The boundary curves' caches, built at their first intersection and kept
         // for the rest of the check (upstream keeps them on the curves).
-        let mut caches0: Vec<Option<CurveCache<OperandObject>>> = Vec::new();
+        let mut caches0: Vec<Option<CurveCache<SolverObject>>> = Vec::new();
         caches0.resize_with(bdrys0.len(), || None);
-        let mut caches1: Vec<Option<CurveCache<OperandObject>>> = Vec::new();
+        let mut caches1: Vec<Option<CurveCache<SolverObject>>> = Vec::new();
         caches1.resize_with(bdrys1.len(), || None);
 
         // Set this True as default, so that we can just return if found.

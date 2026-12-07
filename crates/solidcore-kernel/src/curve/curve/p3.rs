@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
 //! `SmCurve`, part 3: the normal of a planar curve loop, closing small gaps in a
 //! curve chain, stepping a given arc length along a curve, the local (Newton)
 //! solvers of the curve (point, curve/curve, curve intersection) and the local solve
@@ -2804,12 +2805,12 @@ mod tests {
     fn issue_15020_the_corner_note_stops_the_global_solve_with_status_1() {
         use crate::curve::curve::p7::PropertyAnalysisOptions;
         use crate::curve::curve::CurvePropertyType;
-        use crate::geom::solution_array::OperandObject;
+        use crate::geom::solver_handles::SolverObject;
         let k = Kernel::default();
         // a line along the view direction: every pseudo box corner is on the view axis
         let c = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0, 1.0);
         let vecs = [Vec3::ZERO, Vec3::X, Vec3::Z];
-        let opts: PropertyAnalysisOptions<'_, OperandObject> = PropertyAnalysisOptions {
+        let opts: PropertyAnalysisOptions<'_, SolverObject> = PropertyAnalysisOptions {
             opt_vectors: &vecs,
             ..PropertyAnalysisOptions::default()
         };
@@ -3394,7 +3395,7 @@ mod tests {
         // its real distance, and the intersection keeps only points within its tolerance.
         use crate::curve::curve::p1::GlobalPointSolveOptions;
         use crate::geom::global_solver::SolutionRequested;
-        use crate::geom::solution_array::OperandObject;
+        use crate::geom::solver_handles::SolverObject;
         use crate::nurbs::b_spline_curve::BSplineCurve;
         use crate::nurbs::crv_basic::Curve as NurbCurve;
         use crate::nurbs::math::CPoint;
@@ -3443,7 +3444,7 @@ mod tests {
                 p,
                 tol,
                 SolutionRequested::All,
-                &GlobalPointSolveOptions::<OperandObject>::default(),
+                &GlobalPointSolveOptions::<SolverObject>::default(),
             )
             .unwrap();
         assert!(!sols.is_empty());

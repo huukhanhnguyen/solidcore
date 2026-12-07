@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
 //! `SmCurve`, part 7: the local solve of the curve/curve intersection global solver
 //! (`SmCCIGlobalSolver::LocalSolve`, intersecting two Bezier spans of the curves'
 //! decomposition trees, optionally projected to a common plane) and the global
@@ -78,8 +79,9 @@ use crate::geom::global_solver::{
 };
 use crate::geom::pseudo_box::{Projection, PseudoBox};
 use crate::geom::solution_array::{
-    OperandObject, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
 };
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{are_same, is_zero, ANG_TOL_DEG};
 use crate::geom::tree::{NodeData, Tree, TreeNode};
 use crate::geom::vector3d::{Point3, Vec3};
@@ -1103,7 +1105,7 @@ impl Curve {
                 property_value: opts.property_value,
                 opt_vectors: opts.opt_vectors,
                 want_comb: opts.want_comb,
-                handle: Some(OperandObject::Curve(0, self.natural_interval())),
+                handle: Some(SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(self.natural_interval())),
             };
             let mut own = PropertyAnalysis {
                 solutions: SolutionArray::new(),

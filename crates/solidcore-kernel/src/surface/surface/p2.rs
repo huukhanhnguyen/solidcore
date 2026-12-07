@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the operand handle is the shared `SolverObject` instead of `OperandObject`.
 //! `SmSurface`, part 2: the surface object ([`Surface`]: a concrete surface kind plus
 //! the owner pointer) with its type queries and owner, the virtual interface of
 //! `SmSurface` dispatched over the surface kinds (evaluation, domains, degrees,
@@ -270,7 +271,8 @@ use crate::geom::global_solver::{
 };
 use crate::geom::object::{NotifyOperation, ObjectRef};
 use crate::geom::polynomial::solve_quadratic;
-use crate::geom::solution_array::{OperandObject, Solution, SolutionArray, SolutionObject};
+use crate::geom::solution_array::{ObjectKind, Solution, SolutionArray, SolutionObject};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{are_same, eff_zero_param, scaled_zero2, tol3d};
 use crate::geom::tree::{AuxDataType, Tree, TreeNode, TreeOwner};
 use crate::geom::vector2d::{Point2, Vec2};
@@ -3301,11 +3303,11 @@ impl Surface {
                     distance_tolerance,
                     target_distance,
                     requested,
-                    Some(OperandObject::Surface(0, self.stand_in_key_domain(k)?)),
+                    Some(SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(self.stand_in_key_domain(k)?)),
                     &|_, uv| s.evaluate_step_point(uv),
                     &|k, uv| self.evaluate_point(k, uv),
                     &|k, domain, operation, point, guess| {
-                        let r = self.local_point_solve::<OperandObject>(
+                        let r = self.local_point_solve::<SolverObject>(
                             k, domain, operation, point, guess,
                         )?;
                         Ok((r.found, r.solution))
@@ -3323,11 +3325,11 @@ impl Surface {
                     distance_tolerance,
                     target_distance,
                     requested,
-                    Some(OperandObject::Surface(0, self.stand_in_key_domain(k)?)),
+                    Some(SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(self.stand_in_key_domain(k)?)),
                     &|_, uv| s.evaluate_step_point(uv),
                     &|k, uv| self.evaluate_point(k, uv),
                     &|k, domain, operation, point, guess| {
-                        let r = self.local_point_solve::<OperandObject>(
+                        let r = self.local_point_solve::<SolverObject>(
                             k, domain, operation, point, guess,
                         )?;
                         Ok((r.found, r.solution))
@@ -3345,11 +3347,11 @@ impl Surface {
                     distance_tolerance,
                     target_distance,
                     requested,
-                    Some(OperandObject::Surface(0, self.stand_in_key_domain(k)?)),
+                    Some(SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(self.stand_in_key_domain(k)?)),
                     &|_, uv| s.evaluate_step_point(uv),
                     &|k, uv| self.evaluate_point(k, uv),
                     &|k, domain, operation, point, guess| {
-                        let r = self.local_point_solve::<OperandObject>(
+                        let r = self.local_point_solve::<SolverObject>(
                             k, domain, operation, point, guess,
                         )?;
                         Ok((r.found, r.solution))
@@ -3369,7 +3371,7 @@ impl Surface {
                     distance_tolerance,
                     target_distance,
                     requested,
-                    Some(OperandObject::Surface(0, self.stand_in_key_domain(k)?)),
+                    Some(SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(self.stand_in_key_domain(k)?)),
                 )?
                 .without_objects()),
             // SmSurfOfExtrusion::DropPointFast: its solutions name this surface, as the
@@ -3384,7 +3386,7 @@ impl Surface {
                     distance_tolerance,
                     target_distance,
                     requested,
-                    Some(OperandObject::Surface(0, self.stand_in_key_domain(k)?)),
+                    Some(SolverObject::new(ObjectKind::Surface, 0, 0).with_uv_domain(self.stand_in_key_domain(k)?)),
                 )?
                 .without_objects()),
             SurfaceKind::BSpline(_)

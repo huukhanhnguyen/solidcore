@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the operand handle is the shared `SolverObject` instead of `OperandObject`.
 //! The surface validity checks (`AssertValid`): the base class `SmSurface` and its
 //! virtual dispatch over the B-spline, plane, cone, cylinder, sphere, torus,
 //! surface-of-revolution, surface-of-extrusion and curve-bounded overrides, with the predicates only
@@ -136,7 +137,8 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::{line_point_distance, plane_point_distance};
 use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{OperandObject, SolutionType};
+use crate::geom::solution_array::{ObjectKind, SolutionType};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{
     approx_tol3d, approx_tol_3d, are_same, are_same_to_tol, is_degenerate_curve, is_zero,
     is_zero_to_tol, tol3d, xsect_tol_3d_from_zones, zone_tol_3d_of_curve, SmallTopoType,
@@ -701,8 +703,8 @@ fn assert_test_surface6(k: &Kernel, s: &Surface) -> Result<bool> {
             x_tol,
             true,
             [
-                Some(OperandObject::Curve(0, ivl1)),
-                Some(OperandObject::Curve(1, ivl2)),
+                Some(SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(ivl1)),
+                Some(SolverObject::new(ObjectKind::Curve, 1, 0).with_interval(ivl2)),
             ],
         ) {
             Ok(f) => f,
@@ -2216,7 +2218,7 @@ fn parallel_angle(angle_rad: f64) -> (bool, f64) {
 /// counts as none found. [`SolidError::Unported`] still propagates.
 fn no_tangent_along(k: &Kernel, gen: &Curve, extrusion_vec: Vec3, tol: f64) -> Result<bool> {
     let vectors = [extrusion_vec];
-    let opts = PropertyAnalysisOptions::<OperandObject> {
+    let opts = PropertyAnalysisOptions::<SolverObject> {
         property_value: Some(0.0),
         opt_vectors: &vectors,
         want_comb: false,
@@ -2371,7 +2373,7 @@ fn surf_of_extrusion_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>)
         origin,
         origin_tol,
         SolutionRequested::All,
-        &GlobalPointSolveOptions::<OperandObject>::default(),
+        &GlobalPointSolveOptions::<SolverObject>::default(),
     )?;
     rtn &= r.report(CLASS, 8, 0, !solutions.is_empty(), UNDEF, UNDEF)?;
 
