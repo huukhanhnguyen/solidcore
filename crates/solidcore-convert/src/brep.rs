@@ -810,26 +810,11 @@ fn adopt(
     faces: &[FaceId],
     unchecked: &[usize],
 ) -> R<()> {
-    let mut definitions = Vec::new();
-    let mut marked = Vec::new();
-    for (i, f) in record.faces.iter().enumerate() {
-        if let r::Surface::Blend { definition } = &f.surface {
-            let face = *faces
-                .get(i)
-                .ok_or(Unsupported::Invalid("a face the body does not have"))?;
-            let made = (face, crate::blend::blend(definition));
-            if unchecked.binary_search(&i).is_ok() {
-                marked.push(made);
-            } else {
-                definitions.push(made);
-            }
-        }
-    }
-    if !definitions.is_empty() {
-        adopt_definitions(k, b, &notify_ref, &definitions)?;
-    }
-    if !marked.is_empty() {
-        adopt_unchecked_definitions(k, b, &notify_ref, &marked)?;
+    // Not upstream (Molding): this build makes no fillet, so a record holding a blend face is refused instead of adopted;
+    // adopting one reaches the whole fillet re-certification (about 1 MB of wasm that no Molding operation uses).
+    let _ = (k, &b, faces, unchecked);
+    if record.faces.iter().any(|f| matches!(f.surface, r::Surface::Blend { .. })) {
+        return Err(Unsupported::Invalid("a blend face: this build has no fillet support").into());
     }
     // A screw-swept wall's net carries its definition again as its label, which no evaluation
     // reads: the kernel works on the net as before. A face whose net it does not describe keeps

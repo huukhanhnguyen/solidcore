@@ -1218,9 +1218,12 @@ impl ProceduralBlend {
         highest_t: usize,
         before: bool,
     ) -> Result<Vec<Vec<Vec3>>> {
-        crate::blend::fillet_section::definition::evaluate_definition(
-            k, self, s, t, highest_s, highest_t, before,
-        )
+        // Not upstream (Molding): this build makes no fillet; reached from nothing Molding builds, and keeping it linked retains the fillet code (about 1 MB of wasm).
+        let _ = (k, s, t, highest_s, highest_t, before);
+        Err(SolidError::Unsupported {
+            operation: "ProceduralBlend::evaluate_definition_sided",
+            reason: "this build has no fillet support",
+        })
     }
 
     /// `GetDefinitionMap` (c5b6bb7): the map's terms, `(s, t) = (a[0] + b[0] p,
@@ -2208,14 +2211,12 @@ impl<'a> BlendRef<'a> {
     ///
     /// Those of the two re-certifications.
     pub fn recertify(&self, k: &Kernel) -> Result<f64> {
-        match *self {
-            Self::Procedural(p) => p.recertify(k),
-            Self::Exact { round, net } => round.recertify(k, net),
-            Self::Corner { corner, net } => corner.recertify(k, net),
-            Self::Draft { draft, net } => draft.recertify(k, net),
-            Self::SectionBlend { blend, net } => blend.recertify(net),
-            Self::FootBlend { blend, net } => blend.recertify(k, net),
-        }
+        // Not upstream (Molding): this build makes no fillet; reached from nothing Molding builds, and keeping it linked retains the fillet code (about 1 MB of wasm).
+        let _ = k;
+        Err(SolidError::Unsupported {
+            operation: "BlendRef::recertify",
+            reason: "this build has no fillet support",
+        })
     }
 }
 

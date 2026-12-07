@@ -316,8 +316,12 @@ impl Surface {
         if let SurfaceKind::OffsetSurface(o) = self.kind() {
             return offset_extended(k, o, dom, at, side, how, distance);
         }
-        if let SurfaceKind::ProceduralBlend(pb) = self.kind() {
-            return blend::blend_extended(k, pb, dom, at, side, distance);
+        if let SurfaceKind::ProceduralBlend(_) = self.kind() {
+            // Not upstream (Molding): this build makes no fillet, so no blend surface exists to extend.
+            return Err(SolidError::Unsupported {
+                operation: OP,
+                reason: "this build has no fillet support",
+            });
         }
         let analytic = AnalyticSupport::of(self).is_some();
         let form = crate::blend::fillet_section::station::as_b_spline(k, self)?.ok_or(
