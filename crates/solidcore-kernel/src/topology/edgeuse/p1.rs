@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `brep_handle` builds the shared SolverObject with `ObjectHandle::new`.
 //! `SmEdgeuse` and `SmFaceuse`, part 1: the edge use and face use queries (owner,
 //! mate, radial, loop neighbours, face, shell, B-rep, connectivity), the UV trim curve
 //! slot of a mated pair, the cached gap entry points, the face use loop/edge/neighbour
@@ -693,10 +694,7 @@ fn drop_curve_fail_slot(
 
 /// The handle a drop-curve record keeps for the edge use's B-rep (`GetBrep()`).
 pub(crate) fn brep_handle(b: &Brep, eu: EdgeuseId) -> Result<Option<ObjectHandle>> {
-    Ok(brep(b, eu)?.map(|x| ObjectHandle {
-        kind: ObjectKind::Other,
-        key: x.key(),
-    }))
+    Ok(brep(b, eu)?.map(|x| ObjectHandle::new(ObjectKind::Other, 0, x.key().0)))
 }
 
 /// `SetUVTrimCurve`: attaches `curve` to the [`OrientType::Same`] member of the

@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): loop objects are the shared `SolverObject`, built by `loop_curve` and read by `curve_key`.
 //! `SmBrep`, part 8: making faces from surfaces and from loops of curves.
 //!
 //! Upstream: `source/SMLib/src/SmBrep.cpp`, `source/SMLib/inc/SmBrep.h`.
@@ -104,7 +105,8 @@ use crate::topology::face::p2 as face2;
 use crate::topology::loopuse;
 use crate::topology::topology_traverser::Marks;
 use crate::topology::trimming_tools::curve_loops::{
-    CurveIntersections, CurveKey, CurveLoops, IsoXSectSegment, LoopObject, StoreDomains,
+    curve_key, loop_curve, CurveIntersections, CurveKey, CurveLoops, IsoXSectSegment, LoopObject,
+    StoreDomains,
 };
 use crate::topology::trimming_tools::find_outer_loops;
 use crate::topology::vertex;
@@ -1105,23 +1107,23 @@ pub fn make_faces_with_curves(
         for &count in &curve_loop_counts {
             for kk in loop_start..loop_start + count {
                 let loop_key = *at(&loops.curves, kk)?;
-                let loop_curve = store
+                let loop_crv = store
                     .get(loop_key.0)
                     .ok_or_else(|| invalid("curve store"))?;
-                let crv_domain = loop_curve.natural_interval();
+                let crv_domain = loop_crv.natural_interval();
                 // Intersect the curves (status ignored upstream).
                 let mut sols = iso.global_curve_intersect::<LoopObject>(
                     k,
                     &iso_domain,
-                    loop_curve,
+                    loop_crv,
                     &crv_domain,
                     xsect_tol,
                     &CurveIntersectOptions::default(),
                 )?;
                 for ll in 0..sols.len() {
                     if let Some(s) = sols.get_mut(ll) {
-                        s.objects[0] = Some(LoopObject::Curve(iso_key));
-                        s.objects[1] = Some(LoopObject::Curve(loop_key));
+                        s.objects[0] = Some(loop_curve(iso_key));
+                        s.objects[1] = Some(loop_curve(loop_key));
                     }
                 }
                 ci.solutions.append(&sols);
@@ -1145,7 +1147,7 @@ pub fn make_faces_with_curves(
             };
             jj += 1;
             // Skip unexpected NULL pLoopCrvs (SE(SM_ERR): status only)
-            let Some(LoopObject::Curve(loop_key)) = sol.objects[1] else {
+            let Some(loop_key) = sol.objects[1].as_ref().and_then(curve_key) else {
                 continue;
             };
             let loop_crv = store
@@ -1174,7 +1176,7 @@ pub fn make_faces_with_curves(
 
                 // add new Solution for the new curve to SolArray
                 let mut new_sol = sol;
-                new_sol.objects[1] = Some(LoopObject::Curve(new_key));
+                new_sol.objects[1] = Some(loop_curve(new_key));
                 if let Some(c) = crv_ints.get_mut(ci_index) {
                     c.solutions.insert_at(jj, &new_sol, 1);
                 }
@@ -1241,10 +1243,10 @@ pub fn make_faces_with_curves(
                 let crv_param2 = sol2.start.parameters[1];
 
                 // skip tangent intersections
-                let Some(LoopObject::Curve(lc1)) = sol1.objects[1] else {
+                let Some(lc1) = sol1.objects[1].as_ref().and_then(curve_key) else {
                     break 'pair;
                 };
-                let Some(LoopObject::Curve(lc2)) = sol2.objects[1] else {
+                let Some(lc2) = sol2.objects[1].as_ref().and_then(curve_key) else {
                     break 'pair;
                 };
                 if loops.is_same_side_intersection(

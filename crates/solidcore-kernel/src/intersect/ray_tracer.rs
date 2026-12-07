@@ -1,9 +1,10 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the `RayObject` enum was replaced by the shared `SolverObject` (constructors and two decoders), so the generic solvers are compiled once.
 //! The ray tracer: a voxel grid of surface subdivision leaves that rays are fired
 //! into, and the local Newton solver that intersects a ray with one leaf.
 //!
 //! Upstream: `source/SMLib/src/SmRayTracer.cpp`, `source/SMLib/inc/SmRayTracer.h`.
 //!
-//! | Rust                                              | Upstream                                  |
+//! | Rust                                            | Upstream                                  |
 //! |---------------------------------------------------|-------------------------------------------|
 //! | [`LightSource`], [`LightSource::new`]             | `SmLightSource`, its constructor          |
 //! | `Drop` (implicit)                                 | `~SmLightSource`                          |
@@ -20,7 +21,7 @@
 //! | `Drop` (implicit)                                 | `~SmRayRenderer`                          |
 //! | [`RayRenderer::do_render`], [`RayRenderer::render_pixel`], [`RayRenderer::render_ray`] | `SmRayRenderer::DoRender`, `RenderPixel`, `RenderRay` |
 //! | [`RayRenderer::set_sample_rate`], [`RayRenderer::add_light_source`], [`RayRenderer::pixels_shaded`] | `SetSampleRate`, `AddLightSource`, `GetPixelsShaded` |
-//! | [`RayObject`]                                   | the `SmObject*` of `SmSolution::m_apObjects` |
+//! | [`RayObject`], [`ray_surface`], [`ray_face`], [`ray_edge`], [`ray_vertex`], [`ray_poly_face`], [`ray_surface_index`], [`ray_poly_face_parts`] | the `SmObject*` of `SmSolution::m_apObjects` |
 //! | [`SurfaceGridElement::from_leaf_data`], [`SurfaceGridElement::init`] | `SmSurfaceGridElement::Init` (ported in `geom::grid`) |
 //! | `line_plane_intersect` (private)                  | `sm_LinePlaneIntersect`                   |
 //! | `is_point_valid` (private)                        | `sm_IsPointValid`                         |
@@ -32,7 +33,7 @@
 //! - **Pointers.** The tracer owns its grid by value (`~SmRayTracer` deletes it);
 //!   surfaces are borrowed and addressed by index into the tracer's surface list
 //!   (`m_sSurfaces`, [`RayTracer::register_surface`]), which is what a surface grid
-//!   element and a [`RayObject::Surface`] hold. The context reference
+//!   element and a [`ray_surface`] object hold. The context reference
 //!   (`m_crContext`) has no counterpart: it is only read by `GetMemoryUsed` and
 //!   `Dump`.
 //! - **Out-params** become return values: [`RayHit`] for `FireRay` (the solution
@@ -66,7 +67,7 @@
 //!   cache is owned by the tracer rather than the cache manager (the `SM_NO_PRE_EDIT`
 //!   notification just dropped any cache the poly B-rep had, so `GetOrCreateObjectCache`
 //!   always makes a new one). A polygon grid element holds its tree node, and the
-//!   tracer maps the element to its poly B-rep; a [`RayObject::PolyFace`] names the
+//!   tracer maps the element to its poly B-rep; a [`ray_poly_face`] object names the
 //!   poly B-rep by its index in the tracer's list. Upstream returns from
 //!   `AddPolyBrepToGrid` with elements already in the grid when `AddElement` fails;
 //!   the poly B-rep is then not listed, here as upstream, and a later ray reaching such
@@ -114,6 +115,7 @@ use crate::geom::grid::{
 };
 use crate::geom::object::{NotifyOperation, ObjectRef};
 use crate::geom::solution_array::{ObjectKind, Solution, SolutionObject, SolutionType};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tree::{NodeId, Tree};
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
@@ -152,32 +154,69 @@ impl LightSource {
     }
 }
 
-/// An object a ray solution refers to (`SmObject*` of `SmSolution::m_apObjects`).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum RayObject {
-    /// A surface: its index in the tracer's surface list.
-    Surface(usize),
-    /// The face of the hit point (`SmFace`).
-    Face(FaceId),
-    /// The edge of the hit point (`SmEdge`).
-    Edge(EdgeId),
-    /// The vertex of the hit point (`SmVertex`).
-    Vertex(VertexId),
-    /// A poly face that was hit (`SmPolyFace`): the poly B-rep's index in the
-    /// tracer's poly B-rep list and the face in it.
-    PolyFace(usize, PolyFaceId),
+/// An object a ray solution refers to (`SmObject*` of `SmSolution::m_apObjects`): the
+/// shared solver handle, whose `kind` says what it is, whose `tag` is the number of the
+/// kind below (the five constructors that follow are the only way these are made) and
+/// whose `id` is the index the object is held by.
+pub type RayObject = SolverObject;
+
+/// A surface: its index in the tracer's surface list (`tag` 0).
+#[must_use]
+pub const fn ray_surface(index: usize) -> RayObject {
+    SolverObject::new(ObjectKind::Surface, 0, index as u64)
 }
 
-impl SolutionObject for RayObject {
-    fn kind(&self) -> ObjectKind {
-        match self {
-            Self::Surface(_) => ObjectKind::Surface,
-            Self::Face(_) => ObjectKind::Face,
-            Self::Edge(_) => ObjectKind::Edge,
-            Self::Vertex(_) => ObjectKind::Vertex,
-            Self::PolyFace(..) => ObjectKind::PolyFace,
-        }
+/// The face of the hit point (`SmFace`; `tag` 1).
+#[must_use]
+pub const fn ray_face(face: FaceId) -> RayObject {
+    SolverObject::new(ObjectKind::Face, 1, face.index() as u64)
+}
+
+/// The edge of the hit point (`SmEdge`; `tag` 2).
+#[must_use]
+pub const fn ray_edge(edge: EdgeId) -> RayObject {
+    SolverObject::new(ObjectKind::Edge, 2, edge.index() as u64)
+}
+
+/// The vertex of the hit point (`SmVertex`; `tag` 3).
+#[must_use]
+pub const fn ray_vertex(vertex: VertexId) -> RayObject {
+    SolverObject::new(ObjectKind::Vertex, 3, vertex.index() as u64)
+}
+
+/// The tracer surface index of a [`ray_surface`] object; `None` for the others.
+#[must_use]
+pub fn ray_surface_index(object: &RayObject) -> Option<usize> {
+    if object.tag() == 0 && object.kind() == ObjectKind::Surface {
+        usize::try_from(object.id()).ok()
+    } else {
+        None
     }
+}
+
+/// The poly B-rep index and face of a [`ray_poly_face`] object; `None` for the others.
+#[must_use]
+pub fn ray_poly_face_parts(object: &RayObject) -> Option<(usize, PolyFaceId)> {
+    if object.tag() == 4 && object.kind() == ObjectKind::PolyFace {
+        let brep_index = usize::try_from(object.id() >> 32).ok()?;
+        let face = u32::try_from(object.id() & u64::from(u32::MAX)).ok()?;
+        Some((brep_index, PolyFaceId::from_index(face)))
+    } else {
+        None
+    }
+}
+
+/// A poly face that was hit (`SmPolyFace`; `tag` 4): the poly B-rep's index in the
+/// tracer's poly B-rep list and the face in it. The `id` holds the poly B-rep index in
+/// its upper 32 bits and the face's `u32` index in its lower 32 (exact for a list shorter
+/// than 2^32 entries, each of which holds a B-rep reference and a cache).
+#[must_use]
+pub const fn ray_poly_face(brep_index: usize, face: PolyFaceId) -> RayObject {
+    SolverObject::new(
+        ObjectKind::PolyFace,
+        4,
+        ((brep_index as u64) << 32) | face.index() as u64,
+    )
 }
 
 /// A poly B-rep in the tracer (`m_sPolyBreps`) with the `SmBrepCache` that
@@ -785,7 +824,7 @@ impl Lsi3LocalSolver {
                     for (slot, o) in sol
                         .objects
                         .iter_mut()
-                        .zip([Some(RayObject::Surface(element.surface)), object])
+                        .zip([Some(ray_surface(element.surface)), object])
                     {
                         *slot = o;
                     }
@@ -993,7 +1032,7 @@ impl<'s> RayTracer<'s> {
     }
 
     /// The poly B-rep at `index` in the tracer's poly B-rep list (`m_sPolyBreps`),
-    /// the index a [`RayObject::PolyFace`] holds.
+    /// the index a [`ray_poly_face`] object holds.
     #[must_use]
     pub fn poly_brep(&self, index: usize) -> Option<&PolyBrep> {
         self.poly_breps.get(index).map(|p| &*p.brep)
@@ -1129,8 +1168,8 @@ impl<'s> RayTracer<'s> {
                             out.start.parameters[7] = hit_normal.y;
                             out.start.parameters[8] = hit_normal.z;
                             out.num_objects = 1;
-                            out.objects[0] = Some(RayObject::PolyFace(index, hit_face));
-                            out.objects[1] = Some(RayObject::PolyFace(index, hit_face));
+                            out.objects[0] = Some(ray_poly_face(index, hit_face));
+                            out.objects[1] = Some(ray_poly_face(index, hit_face));
                             result.hits_something = true;
                             if self.hit_any_thing {
                                 break;
@@ -1902,8 +1941,8 @@ mod tests {
         assert_eq!(s.solution_type, SolutionType::SingleValue);
         assert_eq!(s.num_variables, 1);
         assert_eq!(s.num_objects, 1);
-        assert_eq!(s.objects[0], Some(RayObject::PolyFace(0, faces[1])));
-        assert_eq!(s.objects[1], Some(RayObject::PolyFace(0, faces[1])));
+        assert_eq!(s.objects[0], Some(ray_poly_face(0, faces[1])));
+        assert_eq!(s.objects[1], Some(ray_poly_face(0, faces[1])));
         assert_eq!(
             s.start.parameters[..9],
             [3.5, BIG_DOUBLE, BIG_DOUBLE, 5.0, 5.0, 6.0, 0.0, 0.0, 1.0]
@@ -1927,7 +1966,7 @@ mod tests {
         assert!(hit.hits_something);
         assert_eq!(
             hit.solution.objects[0],
-            Some(RayObject::PolyFace(0, faces[0]))
+            Some(ray_poly_face(0, faces[0]))
         );
         assert_eq!(hit.solution.start.parameters[0], 2.0);
     }
@@ -1983,7 +2022,7 @@ mod tests {
         assert!(hit.hits_something);
         assert!(faces
             .iter()
-            .any(|&f| hit.solution.objects[0] == Some(RayObject::PolyFace(0, f))));
+            .any(|&f| hit.solution.objects[0] == Some(ray_poly_face(0, f))));
     }
 
     #[test]

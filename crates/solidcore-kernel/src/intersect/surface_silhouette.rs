@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the boundary curve handle is the shared `CurveHandle` of `geom/solver_handles.rs`.
 //! The surface silhouette tracer: the curve definition (point values, local
 //! refinement, boundary start points, interior branch culling) that the surface
 //! tracer marches to find the silhouette curves of a surface for a parallel view
@@ -70,6 +71,7 @@ use crate::geom::local_solve1d::{EvalFunction, FunctionValue, LocalSolve1d};
 use crate::geom::polar_box::PolarBox;
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::solution_array::{SolutionArray, SolutionObject};
+use crate::geom::solver_handles::CurveHandle;
 use crate::geom::tol::are_same;
 use crate::geom::tree::{AuxDataType, NodeData, SurfaceAux};
 use crate::geom::vector2d::{Point2, Vec2};
@@ -356,9 +358,7 @@ impl<'s> SurfaceSilhouette<'s> {
         };
         let curve = boundary;
         // the solutions name the curve (its cache tree's owner)
-        opts.handle = Some(BoundaryCurve {
-            natural_interval: Some(curve.natural_interval()),
-        });
+        opts.handle = Some(CurveHandle(curve.natural_interval()));
         let analysis = curve.global_property_analysis(
             k,
             interval,

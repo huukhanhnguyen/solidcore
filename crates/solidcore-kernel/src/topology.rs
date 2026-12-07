@@ -1,5 +1,6 @@
 //! Arena-based B-rep topology with typed ids.
 //!
+// Modified by Molding (a fork of solidcore, Apache-2.0): `ObjectHandle` is an alias of the shared `SolverObject` (one copy of each generic solver).
 //! Upstream: `source/SMLib/inc/SmBrep.h`, `SmRegion.h`, `SmShell.h`, `SmFace.h`,
 //! `SmLoop.h`, `SmEdge.h`, `SmVertex.h`, the use records `SmFaceuse.h`, `SmLoopuse.h`,
 //! `SmEdgeuse.h`, `SmVertexuse.h`, and `SmTopology.h` / `SmOwningTopology.h`.
@@ -81,7 +82,7 @@ use crate::geom::context::IdentitySlot;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::solution_array::{ObjectKind, SolutionObject};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol::{USE_DEFAULT, ZONE_TOL_3D};
 use crate::geom::vector2d::Point2;
 use crate::heal::gap::{EdgeEdgeGap, EdgeFaceGap, VertexEdgeGap, VertexFaceGap};
@@ -280,21 +281,9 @@ impl<I: ArenaId, T> DoubleEndedIterator for ArenaIter<'_, I, T> {
 impl<I: ArenaId, T> ExactSizeIterator for ArenaIter<'_, I, T> {}
 
 /// An `SmObject*` a topology record keeps but never dereferences (the surface,
-/// curve and B-rep pointers of an `SmDropCurveFail`): the object's kind and the
-/// identity it is attributed and notified under.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ObjectHandle {
-    /// What the object is.
-    pub kind: ObjectKind,
-    /// Its identity.
-    pub key: ObjectKey,
-}
-
-impl SolutionObject for ObjectHandle {
-    fn kind(&self) -> ObjectKind {
-        self.kind
-    }
-}
+/// curve and B-rep pointers of an `SmDropCurveFail`): the object's kind (tag `0`)
+/// and the identity it is attributed and notified under (the id).
+pub type ObjectHandle = SolverObject;
 
 /// A vertex (`SmVertex`): a point where edges meet (the methods are in unit
 /// `topology.vertex`, [`vertex`]).

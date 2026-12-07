@@ -1,6 +1,7 @@
 // Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
 // other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
 // copy. The original file is in the upstream solidcore repository; see NOTICE.
+// Modified by Molding (a fork of solidcore, Apache-2.0): `RayObject` variants are built by the `ray_*` constructors of `intersect/ray_tracer.rs`.
 //! Hidden curve removal: which parts of a B-rep's edges and surface silhouettes are
 //! visible along a viewing direction, computed on the exact (NURBS) geometry.
 //!
@@ -110,7 +111,9 @@ use crate::intersect::curve_class::p1::IntervalPosition;
 use crate::intersect::point_class::{
     ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification,
 };
-use crate::intersect::ray_tracer::{RayFaceClassifier, RayObject, RayTracer};
+use crate::intersect::ray_tracer::{
+    ray_edge, ray_face, ray_vertex, RayFaceClassifier, RayObject, RayTracer,
+};
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
@@ -768,9 +771,9 @@ impl RayFaceClassifier for SceneFaceClassifier<'_> {
             PointClassType::Face | PointClassType::Edge | PointClassType::Vertex
         );
         let object = match pc.object() {
-            Some(EntityRef::Face(f)) => Some(RayObject::Face(f)),
-            Some(EntityRef::Edge(e)) => Some(RayObject::Edge(e)),
-            Some(EntityRef::Vertex(v)) => Some(RayObject::Vertex(v)),
+            Some(EntityRef::Face(f)) => Some(ray_face(f)),
+            Some(EntityRef::Edge(e)) => Some(ray_edge(e)),
+            Some(EntityRef::Vertex(v)) => Some(ray_vertex(v)),
             _ => None,
         };
         Ok((valid, object))

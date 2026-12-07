@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `handle` builds the shared SolverObject with `ObjectHandle::new`.
 //! `SmEdgeuse`, part 3: UV trim curve creation (`CreateUVTrimCurve`,
 //! `GetOrCreateUVTrimCurve`), the binormal of an edge use (`EvaluateBinormal`) and the
 //! normalised evaluation (`NormalizedEvaluate`).
@@ -376,10 +377,7 @@ pub struct CreatedUvTrimCurve {
 /// An `SmObject*` handle (never dereferenced) naming a face's surface or an edge's
 /// curve in a drop-curve record.
 fn handle(kind: ObjectKind, index: u32) -> ObjectHandle {
-    ObjectHandle {
-        kind,
-        key: crate::geom::attribute::ObjectKey(u64::from(index) + 1),
-    }
+    ObjectHandle::new(kind, 0, u64::from(index) + 1)
 }
 
 /// The length of the UV curve mapped through the surface (`SmCrvOnSurf::ApproximateLength`

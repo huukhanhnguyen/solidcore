@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `LoopObject` values are built and read through `loop_curve`, `loop_other` and `curve_key`.
 //! Runner for unit `topology.trimming_tools`. Ported from upstream `SmTrimmingTools.cpp`;
 //! checked against its golden. Rust: `solidcore::topology::trimming_tools`.
 //!
@@ -74,7 +75,8 @@ use solidcore::topology::face::p2 as fp2;
 use solidcore::topology::loopuse as lu1;
 use solidcore::topology::trimming_tools as tt;
 use solidcore::topology::trimming_tools::curve_loops::{
-    CurveIntersections, CurveKey, CurveLoops, IsoXSectSegment, LoopObject,
+    curve_key, loop_curve, loop_other, CurveIntersections, CurveKey, CurveLoops, IsoXSectSegment,
+    LoopObject,
 };
 use solidcore::topology::{Brep, EdgeuseId, FaceId, LoopId};
 use solidcore::SolidError;
@@ -1475,11 +1477,11 @@ fn run_rust_loops(
                         let mut s = Solution::<LoopObject>::new();
                         s.num_objects = 2;
                         s.num_variables = 2;
-                        s.objects[0] = iso.map(LoopObject::Curve);
+                        s.objects[0] = iso.map(loop_curve);
                         s.objects[1] = match obj {
                             -1 => None,
-                            -2 => Some(LoopObject::Other(ObjectKind::Surface)),
-                            x => Some(LoopObject::Curve(CurveKey(
+                            -2 => Some(loop_other(ObjectKind::Surface)),
+                            x => Some(loop_curve(CurveKey(
                                 usize::try_from(x).unwrap_or(usize::MAX),
                             ))),
                         };
@@ -1503,8 +1505,7 @@ fn run_rust_loops(
                     for s in c.solutions.as_slice() {
                         o.push(match s.objects[1] {
                             None => -1.0,
-                            Some(LoopObject::Other(_)) => -2.0,
-                            Some(LoopObject::Curve(key)) => key.0 as f64,
+                            Some(object) => curve_key(&object).map_or(-2.0, |key| key.0 as f64),
                         });
                     }
                 }

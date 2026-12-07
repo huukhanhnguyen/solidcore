@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the `LoopObject` enum was replaced by the shared `SolverObject` (`loop_curve`, `loop_other`, `curve_key`), so the generic solvers are compiled once.
 //! The loop helper classes of `SmTrimmingTools.h`: curve loops kept as one list of
 //! curves with per-loop counts (`SmCurveLoops`), the segment of an iso curve between two
 //! loop junctions (`SmIsoXSectSegment`) and an iso curve's intersections with the loop
@@ -5,7 +6,7 @@
 //!
 //! Upstream: `source/SMLib/src/SmTrimmingTools.cpp`, `source/SMLib/inc/SmTrimmingTools.h`.
 //!
-//! | Rust                                         | Upstream                                                  |
+//! | Rust                                         | Upstream                                                 |
 //! |----------------------------------------------|-----------------------------------------------------------|
 //! | [`CurveIntersections`], [`CurveIntersections::new`] | `SmCurveIntersections`, its constructor            |
 //! | [`IsoXSectSegment`], [`IsoXSectSegment::new`] | `SmIsoXSectSegment`, its constructor (`~` is `Drop`)     |
@@ -50,6 +51,7 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::solution_array::{ObjectKind, ParameterDomains, SolutionArray, SolutionObject};
+use crate::geom::solver_handles::SolverObject;
 use crate::geom::tol;
 use crate::kernel::Kernel;
 use crate::math::Point3;
@@ -68,21 +70,31 @@ pub const NO_INDEX: usize = 9999;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CurveKey(pub usize);
 
-/// An object a loop/iso-curve intersection solution refers to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoopObject {
-    /// A curve of the store.
-    Curve(CurveKey),
-    /// Any other object, by kind.
-    Other(ObjectKind),
+/// An object a loop/iso-curve intersection solution refers to: the shared solver handle,
+/// either a curve of the store ([`loop_curve`]: `tag` 0, the store index as `id`) or any
+/// other object, by kind ([`loop_other`]: `tag` 1, so `Other(Curve)` is not a store curve).
+pub type LoopObject = SolverObject;
+
+/// The loop object of a curve of the store.
+#[must_use]
+pub const fn loop_curve(key: CurveKey) -> LoopObject {
+    SolverObject::new(ObjectKind::Curve, 0, key.0 as u64)
 }
 
-impl SolutionObject for LoopObject {
-    fn kind(&self) -> ObjectKind {
-        match self {
-            Self::Curve(_) => ObjectKind::Curve,
-            Self::Other(k) => *k,
-        }
+/// The loop object of any other object, by kind.
+#[must_use]
+pub const fn loop_other(kind: ObjectKind) -> LoopObject {
+    SolverObject::new(kind, 1, 0)
+}
+
+/// The store key of a [`loop_curve`] object; `None` for the others (and for a key that
+/// does not fit `usize`, which `loop_curve` never makes).
+#[must_use]
+pub fn curve_key(object: &LoopObject) -> Option<CurveKey> {
+    if object.tag() == 0 && object.kind() == ObjectKind::Curve {
+        usize::try_from(object.id()).ok().map(CurveKey)
+    } else {
+        None
     }
 }
 
@@ -94,9 +106,9 @@ pub struct StoreDomains<'a>(pub &'a [Curve]);
 
 impl ParameterDomains<LoopObject> for StoreDomains<'_> {
     fn natural_interval(&self, curve: &LoopObject) -> Option<Extent1d> {
-        match curve {
-            LoopObject::Curve(key) => self.0.get(key.0).map(Curve::natural_interval),
-            LoopObject::Other(_) => curve.natural_interval(),
+        match curve_key(curve) {
+            Some(key) => self.0.get(key.0).map(Curve::natural_interval),
+            None => curve.natural_interval(),
         }
     }
 }
@@ -745,7 +757,7 @@ impl CurveLoops {
                     continue;
                 };
                 // This is the loop curve (SM_CAST_PTR: NULL unless a curve).
-                if sol.objects[1] != Some(LoopObject::Curve(orig)) {
+                if sol.objects[1] != Some(loop_curve(orig)) {
                     continue;
                 }
                 let param = sol.start.parameters[1];
@@ -760,7 +772,7 @@ impl CurveLoops {
                 if !dom_orig.contains_value(param, param_tol)
                     && dom_new.contains_value(param, param_tol)
                 {
-                    sol.objects[1] = Some(LoopObject::Curve(new));
+                    sol.objects[1] = Some(loop_curve(new));
                 }
             }
         }

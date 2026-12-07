@@ -1,4 +1,4 @@
-// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject.
+// Modified by Molding (a fork of solidcore, Apache-2.0): the shared SolverObject handle replaces OperandObject and ObjectHandle (test handle built with `ObjectHandle::new`).
 //! `SmCurve`, part 1: the global point solver (`GlobalPointSolve`) with the local
 //! solve of its curve/point global solver, the Hermite approximation of a curve by a
 //! piecewise cubic B-spline (`ApproximateCurve`), tessellation by bisection, the
@@ -2720,10 +2720,7 @@ mod tests {
         // crv1 along x; crv2 crosses it at x = 0.999, at t2 = 1 / 1.001
         let crv1 = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         let crv2 = line([0.999, 1.0, 0.0], [0.999, -0.001, 0.0]);
-        let h = |key| ObjectHandle {
-            kind: ObjectKind::Curve,
-            key: ObjectKey(key),
-        };
+        let h = |key| ObjectHandle::new(ObjectKind::Curve, 0, key);
         let run = |k: &Kernel| {
             let mut sol = Solution::<ObjectHandle>::new();
             sol.solution_type = SolutionType::RangeOfValues;
@@ -2740,7 +2737,7 @@ mod tests {
             let mut sols = SolutionArray::with_capacity(1);
             sols.try_set_size(1).unwrap();
             sols.set_at(0, &sol).unwrap();
-            refine_cc_solutions(k, &mut sols, |o| match o.map(|o| o.key) {
+            refine_cc_solutions(k, &mut sols, |o| match o.map(|o| ObjectKey(o.id())) {
                 Some(ObjectKey(1)) => Some(&crv1),
                 Some(ObjectKey(2)) => Some(&crv2),
                 _ => None,

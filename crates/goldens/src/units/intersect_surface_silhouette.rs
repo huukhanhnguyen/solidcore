@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `BoundaryCurve` is now the shared `NoObject` value, so `BoundaryCurve::default()` became `BoundaryCurve`.
 //! Runner for unit `intersect.surface_silhouette`: `SmSurfaceSilhouette`.
 //!
 //! Ported from upstream `source/SMLib/src/SmSurfaceSilhouette.cpp` (on an `SmBSplineSurface`
@@ -324,7 +325,7 @@ fn build_cache(
     surface: &Surface,
     nodes: &[NodeIn],
 ) -> Result<SurfaceCache<BoundaryCurve>, HarnessError> {
-    let handle = BoundaryCurve::default();
+    let handle = BoundaryCurve;
     let mut cache = SurfaceCache::new(
         surface.clone(),
         // (runner helper without a kernel in scope)

@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `NoSurfaceHandle` is the shared `NoSurface` of `geom/solver_handles.rs`, not its own struct.
 //! The advanced surface/surface intersector (`SmAdvSurfaceIntersector`): the
 //! basic intersector plus the tangency and singularity handling (the Dupin
 //! indicatrix of both surfaces at a point where their normals are parallel) and a
@@ -192,15 +193,8 @@ pub struct Dupin {
 }
 
 /// The surface handle of an intersector built without surface caches (its solver
-/// never runs over trees).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct NoSurfaceHandle;
-
-impl SolutionObject for NoSurfaceHandle {
-    fn kind(&self) -> crate::geom::solution_array::ObjectKind {
-        crate::geom::solution_array::ObjectKind::Surface
-    }
-}
+/// never runs over trees): the shared `NoSurface` (type and value).
+pub use crate::geom::solver_handles::NoSurface as NoSurfaceHandle;
 
 /// The outputs [`AdvSurfaceIntersector::find_interior_curves`] appends to.
 #[derive(Debug, Clone, Default)]

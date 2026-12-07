@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `RayObject` values are built and read through the `ray_*` functions of the kernel.
 //! Runner for unit `intersect.ray_tracer`: `SmRayTracer` and `SmLSI3LocalSolver`.
 //!
 //! Ported from upstream `source/SMLib/src/SmRayTracer.cpp`; checked against its golden.
@@ -38,7 +39,8 @@ use solidcore::geom::vector2d::Vec2;
 use solidcore::geom::vector3d::Vec3;
 use solidcore::geom::axis2_placement::Axis2Placement;
 use solidcore::intersect::ray_tracer::{
-    LightSource, Lsi3LocalSolver, RayObject, RayRenderer, RayTracer,
+    ray_poly_face, ray_poly_face_parts, ray_surface_index, LightSource, Lsi3LocalSolver,
+    RayObject, RayRenderer, RayTracer,
 };
 use solidcore::kernel::Kernel;
 use solidcore::math::BIG_DOUBLE;
@@ -346,8 +348,9 @@ fn put_solution(o: &mut Vec<f64>, s: &Solution<RayObject>, lists: &Lists<'_>) {
     o.push(s.start.solution_value);
     o.extend(s.start.parameters);
     o.push(match s.objects.first().copied().flatten() {
-        Some(RayObject::Surface(i)) => surface_of.get(i).map_or(-2.0, |s| *s as f64),
-        Some(_) => -2.0,
+        Some(object) => ray_surface_index(&object)
+            .and_then(|i| surface_of.get(i))
+            .map_or(-2.0, |s| *s as f64),
         None => -1.0,
     });
     o.push(match s.objects.get(1).copied().flatten() {
@@ -360,12 +363,18 @@ fn put_solution(o: &mut Vec<f64>, s: &Solution<RayObject>, lists: &Lists<'_>) {
         0.0
     });
     for j in 0..2 {
-        let ids = match s.objects.get(j).copied().flatten() {
-            Some(RayObject::PolyFace(b, f)) => lists.poly_of.get(b).and_then(|&b| {
+        let ids = match s
+            .objects
+            .get(j)
+            .copied()
+            .flatten()
+            .and_then(|object| ray_poly_face_parts(&object))
+        {
+            Some((b, f)) => lists.poly_of.get(b).and_then(|&b| {
                 let faces = lists.poly_faces.get(b)?;
                 Some([b as f64, faces.iter().position(|&x| x == f)? as f64])
             }),
-            _ => None,
+            None => None,
         };
         o.extend(ids.unwrap_or([-1.0, -1.0]));
     }
@@ -558,10 +567,15 @@ fn run_rust(k: &Kernel, i: &Inputs, st: &mut Stats) -> solidcore::Result<Vec<f64
                             st.grid_misses += 1;
                         }
                         st.rejected_leaves += usize::from(!hit.hits_something);
-                        st.poly_hits += usize::from(matches!(
-                            hit.solution.objects.first(),
-                            Some(Some(RayObject::PolyFace(..)))
-                        ));
+                        st.poly_hits += usize::from(
+                            hit.solution
+                                .objects
+                                .first()
+                                .copied()
+                                .flatten()
+                                .and_then(|object| ray_poly_face_parts(&object))
+                                .is_some(),
+                        );
                     }
                     Err(e @ SolidError::Unported { .. }) => return Err(e),
                     Err(e) => {
@@ -1538,6 +1552,6 @@ mod tests {
         let hit = tracer
             .fire_ray(&k, Vec3::new(4.5, 6.5, 9.8), Vec3::new(0.0, 0.0, -1.0), BIG_DOUBLE)
             .unwrap();
-        assert_eq!(hit.solution.objects[0], Some(RayObject::PolyFace(0, ids[0])));
+        assert_eq!(hit.solution.objects[0], Some(ray_poly_face(0, ids[0])));
     }
 }

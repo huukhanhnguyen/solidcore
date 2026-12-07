@@ -1,3 +1,4 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): `BoundaryCurve` is the shared `NoObject` of `geom/solver_handles.rs`, not its own struct.
 //! The surface tracer: the framework that marches curves across one surface in
 //! parameter space (start points on the domain boundary and in the interior, step
 //! size control, closed-loop and boundary detection, Bezier output), shared by the
@@ -109,9 +110,7 @@ use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::global_solver::{
     Branch, GlobalSolve, GlobalSolver, SolutionRequested, SolveRequest, SolverOperation,
 };
-use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType,
-};
+use crate::geom::solution_array::{Solution, SolutionArray, SolutionObject, SolutionType};
 use crate::geom::tol::is_zero;
 use crate::geom::tree::{NodeData, SurfaceAux, Tree};
 use crate::geom::vector2d::{Point2, Vec2};
@@ -273,22 +272,10 @@ impl TracePoint {
 }
 
 /// The object of the boundary solutions of
-/// [`SurfaceTrace::find_solutions_on_boundary_curve`]: the boundary iso curve.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct BoundaryCurve {
-    /// The curve's natural interval (`SmCurve::GetNaturalInterval`), when known.
-    pub natural_interval: Option<Extent1d>,
-}
-
-impl SolutionObject for BoundaryCurve {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        self.natural_interval
-    }
-}
+/// [`SurfaceTrace::find_solutions_on_boundary_curve`]: the boundary iso curve. The shared
+/// `NoObject` (type and value: a curve without a known natural interval); a curve with its
+/// interval is `CurveHandle(interval)`.
+pub use crate::geom::solver_handles::NoObject as BoundaryCurve;
 
 /// A trace point in the tracer's arena (`SmTracePnt*` into `m_vTrcPntMgr`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
