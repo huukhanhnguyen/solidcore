@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmCurve`, part 6: the sampled bounding boxes of the base class and the
 //! `CalculateBoundingBox` dispatch, the planarity test, dropping a point onto a
 //! curve, the STEP point solve dispatch, the largest gap between two curves, the
@@ -97,6 +100,7 @@
 //!   line/line check) samples the interval midpoints (`per = 0.5`) instead of dividing
 //!   `0 / 0 = NaN` as upstream does.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p1::{ApproximateCurveOptions, GlobalPointSolveOptions};
 use crate::curve::curve::p2::{
     at, snap_sol_to_specified_endpoint, Curve, CurveKind, CurvePropertyType,
@@ -148,21 +152,6 @@ pub const MAX_COINCIDENCE_CALLS: usize = 1 << 18;
 const NUM_SPANS: u64 = 12;
 
 // ---- callees ----------------------------------------------------------------------------
-
-/// The handle of a curve inside this unit's own solves (upstream `this`): a curve with
-/// its natural interval.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
-}
 
 /// The two curves of [`Curve::global_coincidence_checker`] as its merged solutions name
 /// them (upstream's `this` and `crOtherCurve`): each handle's natural interval is its

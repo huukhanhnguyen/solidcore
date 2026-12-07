@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmSurfOfRevolution`, part 1: the surface object ([`SurfOfRevolution`]) with its
 //! construction (co-ported `CreateCanonical` and `MakeNurb`), equality, the polar
 //! converter rebuild, the iso-parametric curves (circles in the sweep direction),
@@ -113,6 +116,7 @@
 //!   `None`. With parallel iso planes `smgu_IntersectTwoPlanes` writes no line, so the
 //!   common-axis test keeps comparing the last line found, as upstream.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p7::PropertyAnalysisOptions;
 use crate::curve::curve::{Curve, CurveKind, CurvePropertyType};
 use crate::curve::ellipse::p2::{same_point_angles, set_up_polar_conversion};
@@ -153,21 +157,6 @@ const OP_DIRECTRIX: &str =
 const OP_EVAL_STEP: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::evaluate_step";
 const OP_ISO_CIRCLES: &str = "surface::surf_of_revolution::p1::test_for_iso_circles";
 const OP_XPLANE: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::intersect_with_plane";
-
-/// The generator's handle in `IntersectWithPlane`'s property analysis: its natural
-/// interval (what upstream reads through the curve pointer).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct GenHandle(Extent1d);
-
-impl SolutionObject for GenHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
-}
 
 /// `ANALYTIC_TOL_SCALE` (`SmConfig.h`).
 const ANALYTIC_TOL_SCALE: f64 = 100.0;
@@ -1846,7 +1835,7 @@ impl SurfOfRevolution {
                         property_value: Some(d),
                         opt_vectors: &normals,
                         want_comb: false,
-                        handle: Some(GenHandle(gen_ivl)),
+                        handle: Some(CurveHandle(gen_ivl)),
                     },
                 )?
                 .solutions;

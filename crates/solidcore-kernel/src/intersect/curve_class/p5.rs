@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Curve classification, part 5: intersection insertion, geometry extraction and merging.
 //!
 //! Upstream: `source/SMLib/src/SmCurveClass.cpp`, `source/SMLib/inc/SmCurveClass.h`.
@@ -56,6 +59,7 @@
 //! `p5_closed` errors on an unresolved curve, where upstream returns FALSE.
 //! The differential runner's face zone tolerance of zero is not compared against C++.
 
+use crate::geom::solver_handles::NoObject;
 use super::p1::{
     missing_defect, out_of_bounds, set_xsect_curve_through_point, EDGE_NO_VERTEX, EVAL_1ST,
 };
@@ -230,14 +234,6 @@ impl<O: ClassObject, G: ClassGeometryMut<O>> Access<O> for Mutable<'_, G> {
         edge: O,
     ) -> Result<RefineCci> {
         refine_cci_to_surfaces_mut(k, self.0, classification, solution, edge, Point3::UNDEF, 0)
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct NoObject;
-impl SolutionObject for NoObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
     }
 }
 

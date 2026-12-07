@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Geometry preparation for primitive curve sweeps.
 //!
 //! Upstream: `source/SMLib/src/SmPrimitiveCreation.cpp` (`CreateCurveSweep`).
@@ -19,6 +22,7 @@
 //! statuses upstream drops here are returned (`SER`). The path's unused normal is not
 //! computed.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p3::compute_crvs_normal_written;
 use crate::curve::curve::{Curve, CurveKind};
@@ -103,17 +107,6 @@ pub(in crate::primitive::primitive_creation) fn bspline_with_nurb(
     }))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct GeometryHandle(pub Extent1d);
-impl SolutionObject for GeometryHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
-}
-
 /// The copied curves and inverse placements consumed by sweep construction.
 #[derive(Debug)]
 pub struct PreparedCurveSweep {
@@ -180,8 +173,8 @@ fn scaling(
     // Keep its virtual natural interval, point solve and point evaluation.
     let ri = reference.natural_interval();
     let options = GlobalPointSolveOptions {
-        handle: Some(GeometryHandle(ri)),
-        analytic_handle: Some(GeometryHandle(ri)),
+        handle: Some(CurveHandle(ri)),
+        analytic_handle: Some(CurveHandle(ri)),
         ..Default::default()
     };
     let distance = |point: Vec3| -> Result<f64> {

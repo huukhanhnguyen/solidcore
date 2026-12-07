@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmEllipse` and `SmCircle`, part 1: the circle class, construction and copying,
 //! the NURB build and its edits (2D conversion, STEP domain changes, joins,
 //! reversal, trimming), the NURB to STEP parameter conversion, the STEP global
@@ -114,6 +117,7 @@
 //!   (B-spline, ellipse, circle, line, parabola, hyperbola), others are
 //!   [`SolidError::InvalidInput`]. The ignored `EvaluatePoint` status propagates.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::math::det;
 use core::ops::Div;
 
@@ -181,22 +185,6 @@ const ANALYTIC_TOL_SCALE: f64 = 100.0;
 
 /// `SmCircle_TYPE` (`CURV_BASE_TYPE + 21`), the class type of a circle.
 pub const CIRCLE_CLASS_TYPE: i64 = CIRCLE_TYPE;
-
-/// The handle of the ellipse in its own global solve: a curve with the given natural
-/// interval (the solver's duplicate test reads it). The solutions returned name no
-/// object.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SelfHandle(Extent1d);
-
-impl SolutionObject for SelfHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
-}
 
 /// The `SM_ASSERT_*_REPORT` macros (`SM_LEVEL_0` tests: the predicate always runs):
 /// `true` when `passed`; otherwise, with a list, a report for test `test_index` of
@@ -2381,7 +2369,7 @@ impl Ellipse {
         let curve = Curve::from(self.clone());
         let opts = GlobalPointSolveOptions {
             target_distance,
-            handle: Some(SelfHandle(nurb_ivl)),
+            handle: Some(CurveHandle(nurb_ivl)),
             ..GlobalPointSolveOptions::default()
         };
         let sols = curve.global_point_solve(

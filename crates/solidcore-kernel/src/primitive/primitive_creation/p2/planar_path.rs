@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Sweeps of a planar profile along a planar path of several curves.
 //!
 //! Upstream: `source/SMLib/src/SmPrimitiveCreation.cpp`.
@@ -26,6 +29,7 @@
 //! where upstream takes it for a smooth joint and never mitres it, and so is a sweep of a
 //! closed profile meant as a solid that does not close (upstream returns it).
 
+use crate::geom::solver_handles::TaggedCurveHandle;
 use super::{as_bspline, PrimitiveCreationAccess};
 use crate::curve::curve::p9::CurveSolveOptions;
 use crate::curve::curve::Curve;
@@ -49,18 +53,6 @@ use crate::topology::brep::p10::TrimType;
 use crate::topology::BrepId;
 
 const OP: &str = "primitive::primitive_creation::p2::planar_path";
-
-/// The solver handles of the cutting curve (0) and an intersection curve (1).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct PathCurve(u8, Extent1d);
-impl SolutionObject for PathCurve {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
-    }
-}
 
 /// `Evaluate(t, 1, from_left, out)` (non-zero tangents); its status is returned (not
 /// upstream, #483).
@@ -484,8 +476,8 @@ impl PrimitiveCreation {
                                 target_distance: None,
                                 opt_vectors: None,
                                 handles: [
-                                    Some(PathCurve(0, temp.natural_interval())),
-                                    Some(PathCurve(1, intersection.natural_interval())),
+                                    Some(TaggedCurveHandle(0, temp.natural_interval())),
+                                    Some(TaggedCurveHandle(1, intersection.natural_interval())),
                                 ],
                             };
                             // fork c8f6a31: SER(pTempCuttingCrv->GlobalCurveSolve(..)).

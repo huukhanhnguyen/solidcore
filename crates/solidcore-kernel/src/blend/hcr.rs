@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Hidden curve removal: which parts of a B-rep's edges and surface silhouettes are
 //! visible along a viewing direction, computed on the exact (NURBS) geometry.
 //!
@@ -84,6 +87,7 @@
 //! - `DrawVisibleCurves`, `IsConcaveSilhouette` and `IsFrontFacingFace` are not owned by
 //!   this unit (no caller, graphics only).
 
+use crate::geom::solver_handles::CurveHandle;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::curve::curve::Curve;
@@ -224,19 +228,6 @@ impl ClassGeometry<HcrObject> for Geometry<'_> {
     /// constant id (the first); any other B-rep has none.
     fn brep_id(&self, brep: &Brep) -> Option<BrepId> {
         core::ptr::eq(brep, self.brep).then_some(BrepId::from_index(0))
-    }
-}
-
-/// The solution handle of the unit's curve solves.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
     }
 }
 

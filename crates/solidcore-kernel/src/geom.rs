@@ -7,6 +7,7 @@
 //! the port's unit plan.
 
 pub mod a_object;
+pub(crate) mod solver_handles;
 pub mod affine_fit;
 pub mod assert_array;
 pub mod attribute;

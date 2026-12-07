@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Curve-sweep, swung, skinned and blended primitive orchestration.
 //!
 //! Upstream: `source/SMLib/src/SmPrimitiveCreation.cpp`,
@@ -54,8 +57,9 @@
 //! **Statuses pass on** (WR-662; SolidCraft change, tangency-labs/smlib c8f6a31): the
 //! statuses upstream drops here are returned (`SER`).
 
+use crate::geom::solver_handles::CurveHandle;
 use super::{
-    geometry::{prepare_curve_sweep, GeometryHandle, PreparedCurveSweep},
+    geometry::{prepare_curve_sweep, PreparedCurveSweep},
     PrimitiveAccess,
 };
 use crate::curve::composite_curve::CompositeCurve;
@@ -471,7 +475,7 @@ fn swung_curve_scale(
         &PropertyAnalysisOptions {
             property_value: Some(d),
             opt_vectors: &[normal],
-            handle: Some(GeometryHandle(path.natural_interval())),
+            handle: Some(CurveHandle(path.natural_interval())),
             ..Default::default()
         },
     )?;

@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Rounds refused for the room they leave or take: what the refusal found, as data
 //! ([`RoundRefusal`], carried by [`SolidError::RoundRefused`]).
 //!
@@ -6,6 +9,7 @@
 //! The room a variable round's band has along a straight edge between planes is
 //! [`crate::blend::band_room`]'s.
 
+use crate::geom::solver_handles::CurveHandle;
 use std::collections::BTreeSet;
 
 use crate::curve::curve::p8::CurveIntersectOptions;
@@ -77,19 +81,6 @@ pub fn refused(operation: &'static str, refusal: RoundRefusal) -> SolidError {
         operation,
         code: SM_ERR,
         refusal,
-    }
-}
-
-/// The curve objects of the intersections' solutions: their natural intervals.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
     }
 }
 

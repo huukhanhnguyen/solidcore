@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Proto topology, part 3: finding or creating proto vertices and edges from point
 //! and curve classifications, splitting proto edges and their definitions, gluing
 //! coincident B-rep vertices, and replacing overlapping proto-edge groups.
@@ -147,6 +150,7 @@
 //!   topology, offset and fillet intersector units, four calls replace a group, one
 //!   each.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p2::Curve;
 use crate::curve::curve::p6::is_measurable_box;
 use crate::curve::curve::p8::CurveIntersectOptions;
@@ -158,7 +162,7 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::{circle_coplanar_circle_intersect_in_contact, CircleCircle};
 use crate::geom::global_solver::SolverOperation;
-use crate::geom::solution_array::{ObjectKind, SolutionObject, SolutionType};
+use crate::geom::solution_array::{SolutionObject, SolutionType};
 use crate::geom::tol::{
     coincidence_reach_3d, contact_tol_3d, xsect_tol3d, xsect_tol_3d_from_zones, zone_tol3d,
     USE_DEFAULT,
@@ -202,20 +206,6 @@ pub const MAX_OVERLAP_GROUPS_BASE: usize = 64;
 pub const OVERLAP_GROUPS_PER_PROTO_EDGE: usize = 4;
 const OP_ED_SPLIT: &str = "topology::proto_topology::p3::edge_definition_split";
 const OP_SPLIT_INT: &str = "topology::proto_topology::p3::split_intersecting_proto_edges";
-
-/// The handle the curve intersections name (only the solution values are used).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
-}
 
 /// A dereference of a null pointer or a deleted object upstream (undefined behaviour).
 const fn dangling(reason: &'static str) -> SolidError {

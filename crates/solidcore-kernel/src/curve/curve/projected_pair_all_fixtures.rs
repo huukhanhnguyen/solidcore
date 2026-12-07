@@ -1,5 +1,9 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Original affine All fixture regressions for #13698.
 
+use crate::geom::solver_handles::NoObject;
 use crate::curve::curve::Curve;
 use crate::curve::ellipse::{Ellipse, EllipseOptions};
 use crate::curve::line::{BoundedLineOptions, Line};
@@ -10,14 +14,6 @@ use crate::math::Vec3;
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::nurbs_crv::allocate_nurb_curve;
 use serde_json::Value;
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-struct Handle;
-impl SolutionObject for Handle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-}
 
 fn number(v: &Value) -> f64 {
     v.as_f64().unwrap()
@@ -108,7 +104,7 @@ fn original_affine_all_cases_have_complete_near_best_corner_sets() {
             ),
             "{name}: original affine case must select certified path"
         );
-        let result = super::solve::<Handle>(
+        let result = super::solve::<NoObject>(
             &k,
             [&a, &b],
             [interval(&input["ivl1"]), interval(&input["ivl2"])],

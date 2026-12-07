@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmEllipse`, part 2: the ellipse object ([`Ellipse`]) and its polar conversion
 //! table ([`PolarConversion`]) with the table set-up and the angle to NURB parameter
 //! conversion, STEP evaluation and inversion, the fast point drop, the circle/circle
@@ -138,6 +141,7 @@
 //!   conversion when it succeeds, so `DropPointFast`'s refinement call is never
 //!   reached.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p2::{self as curve_base, CIRCLE_TYPE, ELLIPSE_TYPE};
 use crate::curve::curve::p3::local_curve_solve;
@@ -279,7 +283,7 @@ fn ellipse_global_point_solve<O: Copy>(
 ) -> Result<Vec<Solution<O>>> {
     let c = curve_base::Curve::from(curve.clone_exact_bounded());
     let opts = GlobalPointSolveOptions {
-        handle: Some(ParamHandle(curve.base.natural_interval())),
+        handle: Some(CurveHandle(curve.base.natural_interval())),
         ..GlobalPointSolveOptions::default()
     };
     let sols = c.global_point_solve(
@@ -305,21 +309,6 @@ fn ellipse_global_point_solve<O: Copy>(
             r
         })
         .collect())
-}
-
-/// The handle of an ellipse in its own global solve: a curve with the given natural
-/// interval (the solver's duplicate test reads it).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct ParamHandle(Extent1d);
-
-impl SolutionObject for ParamHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
 }
 
 /// `SmCurve::GlobalPointSolve(Interval, SM_SO_INTERSECT, Point, dTol, NULL, NULL,

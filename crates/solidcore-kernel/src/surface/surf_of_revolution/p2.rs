@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmSurfOfRevolution`, part 2: the STEP domain adjustment and NURB trim, the STEP
 //! inversion, the offset surface, the dispatch of the surface/surface intersection
 //! and the recogniser that makes a surface of revolution of a B-spline surface.
@@ -48,6 +51,8 @@
 //! - **Statuses.** Calls whose status upstream ignores keep upstream's values, except
 //!   that [`SolidError::Unported`] always propagates.
 
+use crate::geom::solver_handles::NoObject;
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p8::CurveIntersectOptions;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::line::Line;
@@ -105,16 +110,6 @@ pub(crate) fn not_within_tolerance(operation: &'static str) -> SolidError {
     SolidError::surface(operation, SurfaceFailure::PointOffSurface)
 }
 
-/// The solution object of solves whose solutions name no object.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct NoHandle;
-
-impl SolutionObject for NoHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-}
-
 /// The outputs of [`SurfOfRevolution::step_inversion_with_outputs`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct StepInversionOutputs {
@@ -124,21 +119,6 @@ pub(crate) struct StepInversionOutputs {
     pub(crate) location: LocationType,
     /// The point is in the sweep interval (upstream returns `SM_ERR` otherwise).
     pub(crate) inside: bool,
-}
-
-/// A curve named by the solutions of a curve intersection: its natural interval (the
-/// solvers' duplicate tests read it through the object, as upstream does).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
 }
 
 impl SurfOfRevolution {
@@ -587,7 +567,7 @@ impl SurfOfRevolution {
         beyond: bool,
         point: Point3,
         tol_3d: f64,
-    ) -> Result<(Curve, Extent1d, Vec<Solution<NoHandle>>)> {
+    ) -> Result<(Curve, Extent1d, Vec<Solution<NoObject>>)> {
         let mut gen = self.gen()?.clone();
         let mut ivl = gen_step_interval(&gen)?;
         if beyond {
@@ -596,7 +576,7 @@ impl SurfOfRevolution {
                 b.set_out_of_bounds_enabled(true);
             }
         }
-        let solutions = gen.global_point_solve_step::<NoHandle>(
+        let solutions = gen.global_point_solve_step::<NoObject>(
             k,
             &ivl,
             SolverOperation::Intersect,

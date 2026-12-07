@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Curve classification, part 7: queries over the interval end classifications (point
 //! classifications by boundary index and their mates, touches, vertices and edges met,
 //! edge crossings, face crossings, near misses), interval collapse, the
@@ -123,6 +126,7 @@
 //!   not withhold it.
 //! - **Recursion.** None.
 
+use crate::geom::solver_handles::NoObject;
 use std::borrow::Cow;
 
 use crate::blend::fillet_section::certificate::{
@@ -219,16 +223,6 @@ pub struct PartialCoincidence {
     /// A copy of the edge curve trimmed to the coincident range, when the curve is
     /// partially coincident to an edge.
     pub new_curve_to_test: Option<BSplineCurve>,
-}
-
-/// A solution object naming nothing (the coincidence checks here pass no objects).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct NoObject;
-
-impl SolutionObject for NoObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
 }
 
 impl<O: ClassObject> CurveClassification<O> {

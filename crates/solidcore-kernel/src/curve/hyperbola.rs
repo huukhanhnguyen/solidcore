@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Hyperbolic arcs (`SmHyperbola`): `C(s) = O + a cosh(s) X + b sinh(s) Y` over a
 //! bounded analytic (hyperbolic radian) domain, kept together with the exact rational
 //! quadratic B-spline the curve evaluates through.
@@ -65,6 +68,7 @@
 //!   (the port's unused-function list); the field accessors
 //!   ([`Hyperbola::position`], ...) give the canonical data.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p2::{self as curve_base, at, HYPERBOLA_TYPE};
 use crate::curve::curve::{Curve, CurveKind};
@@ -124,22 +128,6 @@ pub struct Hyperbola {
 impl From<Hyperbola> for Curve {
     fn from(c: Hyperbola) -> Self {
         Self::new(CurveKind::Hyperbola(c))
-    }
-}
-
-/// The handle of the hyperbola in its own global solve: a curve with the given
-/// natural interval (the solver's duplicate test reads it). The solutions returned
-/// name no object.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SelfHandle(Extent1d);
-
-impl SolutionObject for SelfHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
     }
 }
 
@@ -464,7 +452,7 @@ impl Hyperbola {
         let ivl = curve.natural_interval();
         let opts = GlobalPointSolveOptions {
             target_distance,
-            handle: Some(SelfHandle(ivl)),
+            handle: Some(CurveHandle(ivl)),
             ..GlobalPointSolveOptions::default()
         };
         let sols = curve.global_point_solve(

@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Curve classification, part 4: the full constructor, the loop encounters and loop-crossing
 //! count of a classification curve on a face (`GetLoopTouches`, `GetLoopCrossings`), the
 //! edge use bounding an interval
@@ -86,6 +89,7 @@
 //!   cancelled and uncertified still propagate).
 //! - **Recursion.** None.
 
+use crate::geom::solver_handles::NoSurface;
 use super::p1::{missing_defect, EVAL_1ST};
 use crate::curve::curve::p2::{Curve, CurveKind};
 use crate::error::{ignore_status, ignored, EntityRef, Result, SolidError};
@@ -246,16 +250,6 @@ struct UvSectorIo<O> {
     end_edge_uv_tan: Vec2,
     /// `m_bVertexOnPole`.
     vertex_on_pole: bool,
-}
-
-/// The handle of the face surface inside this unit's point drops.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SurfHandle;
-
-impl SolutionObject for SurfHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
 }
 
 // ---- part 2 callees -------------------------------------------------------------------
@@ -688,7 +682,7 @@ fn find_edgeuse_seam_sides(
                     tgt_seam_side: None,
                     want_solutions: false,
                 };
-                let drop = surface.drop_point::<SurfHandle>(k, point, &domain, &opts)?;
+                let drop = surface.drop_point::<NoSurface>(k, point, &domain, &opts)?;
                 if !drop.success {
                     return Err(no_foot(OP_CROSS));
                 }
@@ -770,7 +764,7 @@ fn drop_uv(
         want_solutions: false,
     };
     Ok(
-        ignored(surface.drop_point::<SurfHandle>(k, pt, domain, &opts))?
+        ignored(surface.drop_point::<NoSurface>(k, pt, domain, &opts))?
             .map_or(initial, |d| d.result_uv),
     )
 }
@@ -1867,7 +1861,7 @@ impl<O: ClassObject> CurveClassification<O> {
                 tgt_seam_side: Some(inward),
                 want_solutions: false,
             };
-            let drop = surface.drop_point::<SurfHandle>(k, sample_pt, &domain, &opts)?;
+            let drop = surface.drop_point::<NoSurface>(k, sample_pt, &domain, &opts)?;
             if !drop.success {
                 return Err(no_foot(OP_CROSS));
             }

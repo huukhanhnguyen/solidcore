@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmBSplineCurve`, part 3: scale-translate-rotate copies, internal pole and segment
 //! line tests, single control point access, plane containment, joining another curve
 //! onto this one, subdivision at discontinuities, closing small gaps between curves
@@ -127,6 +130,8 @@
 //!   `AssertValid` takes the [`Kernel`]; `SmCurve::IsAnalytic` / `IsBounded` are the
 //!   base `FALSE` / `TRUE`.
 
+use crate::geom::solver_handles::NoObject;
+use crate::geom::solver_handles::TaggedCurveHandle;
 use crate::curve::curve::p2::{Curve, CurvePropertyType};
 use crate::curve::curve::p7::{PropertyAnalysis, PropertyAnalysisOptions};
 use crate::curve::curve::p8::CurveIntersectOptions;
@@ -225,23 +230,6 @@ fn approximate_length(
     Ok(crate::curve::curve::p2::approximate_length(k, curve, interval, samples, false)?.0)
 }
 
-/// A curve of [`global_curve_intersect`] in its solutions (`0`: the first curve, `1`:
-/// the second, `2` / `3`: their analytic replacements) and the natural interval of
-/// the curve (upstream's objects are the curves, whose natural intervals
-/// `IdenticalSolutions` reads).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct GapCurve(u8, Extent1d);
-
-impl SolutionObject for GapCurve {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
-    }
-}
-
 /// `SmCurve::GlobalCurveIntersect` of `curve0` over `ivl0` with `curve1` over `ivl1`
 /// at tolerance `tol`: the solutions' types, start ends and end ends. The status is ignored
 /// upstream: a failed intersection gives no solutions here (upstream keeps those found
@@ -259,12 +247,12 @@ fn global_curve_intersect(
     let opts = CurveIntersectOptions {
         skip_global_coincidence_check: false,
         handles: [
-            Some(GapCurve(0, c0.natural_interval())),
-            Some(GapCurve(1, c1.natural_interval())),
+            Some(TaggedCurveHandle(0, c0.natural_interval())),
+            Some(TaggedCurveHandle(1, c1.natural_interval())),
         ],
         analytic_handles: [
-            Some(GapCurve(2, c0.natural_interval())),
-            Some(GapCurve(3, c1.natural_interval())),
+            Some(TaggedCurveHandle(2, c0.natural_interval())),
+            Some(TaggedCurveHandle(3, c1.natural_interval())),
         ],
     };
     let found = ignored(c0.global_curve_intersect(k, ivl0, &c1, ivl1, tol, &opts))?;
@@ -340,16 +328,6 @@ enum SmallRadius {
 /// on its work (as many as a double's interval halves towards its end), past which the
 /// curve is used as given.
 const SHARP_END_CUTS: usize = 53;
-
-/// The analysed curve in the solutions of [`global_property_analysis`] (unread).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SelfCurve;
-
-impl SolutionObject for SelfCurve {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-}
 
 /// `SmCurve::GlobalPropertyAnalysis` of `curve` over `domain` (no extra arguments) with
 /// minimum separation `min_sep`: whether the call returned `SM_SUCCESS` and the
@@ -528,7 +506,7 @@ fn global_property_analysis_run(
         CurveProperty::MinimizeRadiusOfCurvature => CurvePropertyType::MinimizeRadiusOfCurvature,
     };
     let crv = Curve::from(curve.clone());
-    let opts: PropertyAnalysisOptions<'_, SelfCurve> = PropertyAnalysisOptions::default();
+    let opts: PropertyAnalysisOptions<'_, NoObject> = PropertyAnalysisOptions::default();
     let mut out = PropertyAnalysis {
         solutions: crate::geom::solution_array::SolutionArray::new(),
         comb_points: Vec::new(),

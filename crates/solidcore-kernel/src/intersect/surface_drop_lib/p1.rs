@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmSurfaceDropLib`, part 1: the drop point record [`DropPt`] with its tests and
 //! fix-ups (moving along a boundary, span accuracy, seam jumps, boundary tangents),
 //! the span stack and control polygon helpers of `DropCurve`, and
@@ -90,6 +93,7 @@
 //! - **Not ported here.** The `SM_DEBUG_CODE` blocks, `Dump`, `Draw`,
 //!   `my_AssertAndDrawDropCurve` (graphics) and the `SM_ASSERT`s.
 
+use crate::geom::solver_handles::NoSurface;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::hermite_curve::HermiteCurve;
 use crate::error::intersect::IntersectFailure;
@@ -1212,17 +1216,6 @@ pub struct DropAndTrim {
     pub uv_curves: Vec<Curve>,
 }
 
-/// The object handle of the surface cache `DoTrace` runs on (its solves keep no
-/// objects).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct TraceCacheObj;
-
-impl SolutionObject for TraceCacheObj {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
-}
-
 /// The outputs of `SmSurfaceDropCurve::DoTrace` used by `DropAndTrimCurve`.
 struct Trace {
     uv_curves: Vec<Curve>,
@@ -1257,7 +1250,7 @@ fn drop_curve_trace<C: SolutionObject>(
     let out = if let Some(cache) = cache {
         drop.drop_trace(k, cache, approx_tol_3d, None, context)?
     } else {
-        let mut cache = tracer_surface_cache::<TraceCacheObj>(k, &drop.base)?;
+        let mut cache = tracer_surface_cache::<NoSurface>(k, &drop.base)?;
         drop.drop_trace(k, &mut cache, approx_tol_3d, None, None)?
     };
     Ok(Trace {
@@ -1335,7 +1328,7 @@ impl Surface {
         curve_is_on_surface: bool,
         record: Option<DropFailRecord<'_, O>>,
     ) -> Result<DropAndTrim> {
-        self.drop_and_trim_curve_in::<O, TraceCacheObj>(
+        self.drop_and_trim_curve_in::<O, NoSurface>(
             k,
             None,
             uv_domain,

@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmCurve`, part 9: the local solve of the curve/curve global solver
 //! (`SmCCGlobalSolver::LocalSolve`: span culling, discontinuous end point solutions
 //! checked for reciprocity, and Newton solves from chord based guesses), the global
@@ -113,6 +116,7 @@
 //!   solve before it already fails in its box test without the vector
 //!   (`GlobalSolver::opt_vector`), as before WR-647.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p2::{
     proj_signed_angle, CcGlobalSolver, CciGlobalSolver, Curve, CurveKind, CurvePropertyType,
     BSPLINE_CURVE_TYPE, LINE_TYPE,
@@ -160,21 +164,6 @@ const OP_POS: &str = "curve::curve::p9::Curve::is_on_positive_side_of_planes";
 const NUM_PARAM_GUESS: usize = 40;
 
 // ---- helpers ----------------------------------------------------------------------------
-
-/// The handle of a curve inside this unit's own solves (upstream `this`): a curve with
-/// its natural interval.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
-}
 
 /// The ordinal of a continuity (`SmContinuityType` compares as an integer).
 const fn ord(c: ContinuityType) -> i32 {

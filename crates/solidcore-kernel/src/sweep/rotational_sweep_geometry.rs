@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Geometry of a rotational sweep: the surfaces, curves and points made by revolving
 //! B-rep vertices, edges and faces about an axis.
 //!
@@ -80,6 +83,7 @@
 //!   not moved: the band's corner keeps [`cover_axis_chords`]. Not upstream.
 //! - **Recursion.** None.
 
+use crate::geom::solver_handles::TaggedCurveHandle;
 use crate::curve::curve::p8::CurveIntersectOptions;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::line::Line;
@@ -154,21 +158,6 @@ const fn bspline_curve_of(curve: &Curve) -> Option<&BSplineCurve> {
         | CurveKind::CrvOnSurf(_)
         | CurveKind::TangentField(_)
         | CurveKind::Composite(_) => None,
-    }
-}
-
-/// A curve named by the solutions of a curve intersection (upstream's curve
-/// pointer): the solvers' duplicate tests read its natural interval.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(u8, Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
     }
 }
 
@@ -513,12 +502,12 @@ fn check_edge_on_axis(
     let opts = CurveIntersectOptions {
         skip_global_coincidence_check: false,
         handles: [
-            Some(CurveHandle(0, this_ivl)),
-            Some(CurveHandle(1, other_ivl)),
+            Some(TaggedCurveHandle(0, this_ivl)),
+            Some(TaggedCurveHandle(1, other_ivl)),
         ],
         analytic_handles: [
-            Some(CurveHandle(2, this_ivl)),
-            Some(CurveHandle(3, other_ivl)),
+            Some(TaggedCurveHandle(2, this_ivl)),
+            Some(TaggedCurveHandle(3, other_ivl)),
         ],
     };
     let solutions = curve.global_curve_intersect(

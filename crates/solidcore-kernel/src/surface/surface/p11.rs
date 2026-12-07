@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmSurface`, part 11: the local surface/surface intersection from a pair of guess
 //! points, and the leaf solves of the curve/surface and surface/surface global
 //! solvers.
@@ -74,6 +77,7 @@
 //!   trim curves of a face during a Boolean operation.
 //! - Debug-only work (`SM_ASSERT`, `SM_DEBUG_CODE` drawing) is not ported.
 
+use crate::geom::solver_handles::TaggedCurveHandle;
 use crate::curve::composite_curve::CompositeCurve;
 use crate::curve::crv_on_surf::{CrvOnSurf, CONTINUITY_ANGLE};
 use crate::curve::curve::p8::CurveIntersectOptions;
@@ -1717,20 +1721,6 @@ pub struct BoundaryIntersections {
     pub deviations: Vec<f64>,
 }
 
-/// The handles of the boundary curves in their curve/curve intersection.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct BoundaryCurveHandle(u8, Extent1d);
-
-impl SolutionObject for BoundaryCurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
-    }
-}
-
 /// `CreateIsoBoundaries` in `U` and `V`: the boundary curves `[u min, v min, u max,
 /// v max]` (`pCrv0, pCrv1, pCrv2, pCrv3`) and the list of those used, skipping the
 /// maximum boundary in a closed direction (`IsClosed` over `uv_domain`, default
@@ -1810,12 +1800,12 @@ impl Surface {
                 let opts = CurveIntersectOptions {
                     skip_global_coincidence_check: true,
                     handles: [
-                        Some(BoundaryCurveHandle(0, domain0)),
-                        Some(BoundaryCurveHandle(1, domain1)),
+                        Some(TaggedCurveHandle(0, domain0)),
+                        Some(TaggedCurveHandle(1, domain1)),
                     ],
                     analytic_handles: [
-                        Some(BoundaryCurveHandle(2, domain0)),
-                        Some(BoundaryCurveHandle(3, domain1)),
+                        Some(TaggedCurveHandle(2, domain0)),
+                        Some(TaggedCurveHandle(3, domain1)),
                     ],
                 };
                 // (SE: status ignored; a failed intersection adds no parameters)
@@ -1855,7 +1845,7 @@ impl Surface {
 
                 // (SE: status ignored: a failed drop is no success; DropPoint is not
                 // virtual, its solves run with the caller's kernel)
-                let drop = ignored(self.drop_point::<BoundaryCurveHandle>(
+                let drop = ignored(self.drop_point::<TaggedCurveHandle>(
                     k,
                     crv_pt,
                     uv_domain,
@@ -2011,7 +2001,7 @@ impl Surface {
 
                 // the solutions of sm_IntersectAndSplit name crUVCurveToLift (the
                 // curve tree's owner), whose natural interval IdenticalSolutions reads
-                let lift_handle = BoundaryCurveHandle(0, uv_curve.natural_interval());
+                let lift_handle = TaggedCurveHandle(0, uv_curve.natural_interval());
 
                 // for every U knot (SER: checked)
                 let (knots, _) = self.knots_with_nurb(k, SurfParamType::U, None)?;
@@ -2030,7 +2020,7 @@ impl Surface {
                                 },
                             )
                         })?;
-                        intersect_and_split::<BoundaryCurveHandle>(
+                        intersect_and_split::<TaggedCurveHandle>(
                             k,
                             uv_curve,
                             interval,
@@ -2059,7 +2049,7 @@ impl Surface {
                                 },
                             )
                         })?;
-                        intersect_and_split::<BoundaryCurveHandle>(
+                        intersect_and_split::<TaggedCurveHandle>(
                             k,
                             uv_curve,
                             interval,

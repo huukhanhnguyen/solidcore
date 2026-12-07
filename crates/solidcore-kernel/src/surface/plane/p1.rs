@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmPlane`, part 1: the plane object ([`Plane`]: the analytic definition
 //! `O + u * su * X + v * sv * Y` over a STEP domain next to its bilinear NURB), its
 //! constructors, copies, evaluation, projection, point and line solvers, iso-curves,
@@ -99,6 +102,7 @@
 //!   [`Surface::base_global_line_intersect`]. Statuses upstream ignores are propagated
 //!   where upstream would go on with uninitialised values.
 
+use crate::geom::solver_handles::NoObject;
 use std::borrow::Cow;
 
 use crate::blend::fillet_section::interval::Ivl;
@@ -2409,17 +2413,6 @@ pub fn is_grazing_intersection(
 }
 
 // ---- helpers ------------------------------------------------------------------------------
-
-/// A solution handle naming nothing (the curve/curve solutions of
-/// `CoincidenceCheck` only use their parameters).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct NoObject;
-
-impl SolutionObject for NoObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-}
 
 /// The uv of parameter `t` on boundary `index` of `domain` (0: v min, 1: u max,
 /// 2: v max, 3: u min) and the inward binormal of that boundary.

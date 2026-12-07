@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Parabolas: the analytic curve `O + F (s² X + 2s Y)` over a STEP parameter
 //! interval, carried as a B-spline curve whose quadratic NURB is rebuilt from the
 //! analytic data.
@@ -67,6 +70,7 @@
 //!   `evaluate_step_point`: `EvaluateSTEP` with no derivatives.
 //! - `GetMemoryUsed`, `WriteToDB` and `Dump` are not part of this unit.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p2::PARABOLA_TYPE;
 use crate::curve::curve::Curve;
@@ -184,22 +188,6 @@ fn ignore_status<T>(r: Result<T>) -> Result<()> {
             | SolidError::OutOfFuel { .. }),
         ) => Err(e),
         _ => Ok(()),
-    }
-}
-
-/// The handle of the parabola in its own global solve: a curve with the given
-/// natural interval (the solver's duplicate test reads it). The solutions returned
-/// name no object.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct SelfHandle(Extent1d);
-
-impl SolutionObject for SelfHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
     }
 }
 
@@ -503,7 +491,7 @@ impl Parabola {
         let ivl = curve.natural_interval();
         let opts = GlobalPointSolveOptions {
             target_distance,
-            handle: Some(SelfHandle(ivl)),
+            handle: Some(CurveHandle(ivl)),
             ..GlobalPointSolveOptions::default()
         };
         let sols =

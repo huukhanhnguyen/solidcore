@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Proto topology, part 1: the containers of the Boolean's intersect-insert-relate
 //! phase (vertex and edge definitions, proto vertices, edges and faces, and their
 //! manager), their accessors and list management, evaluation, and the static helpers
@@ -6,12 +9,13 @@
 //! Deviation: deleting a proto edge removes every incident entry at its endpoints
 //! (#374), including the two entries of a closed edge. Upstream removes only one.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p2::Curve;
 use crate::error::{ignore_status, ignored, EntityRef, Result, SolidError};
 use crate::geom::attribute::ObjectKey;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, SolutionObject};
+use crate::geom::solution_array::{SolutionObject};
 use crate::geom::tol::{within_coincidence_tol, xsect_tol3d, zone_tol3d};
 use crate::intersect::curve_class::{src_zone_tol_3d_of, CurveClassification, CurveInterval};
 use crate::intersect::point_class::{
@@ -238,20 +242,6 @@ impl ProtoTopology<EntityRef> for Brep {
             .into_iter()
             .map(EntityRef::Face)
             .collect())
-    }
-}
-
-/// The handle the curve point solves name (only the solution count is used).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
     }
 }
 

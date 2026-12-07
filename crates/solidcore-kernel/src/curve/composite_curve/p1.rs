@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmCompositeCurve`, part 1: the composite curve object ([`CompositeCurve`]) with
 //! its segment records ([`CompositeCurveSegment`]), construction, copying, equality,
 //! the curve virtuals it overrides (natural interval, knots, bounding boxes,
@@ -114,6 +117,8 @@
 //!   onto the segment's natural interval (reversing within `[min, max]` when
 //!   `!same_sense`); segment box construction and unioning are otherwise unchanged.
 
+use crate::geom::solver_handles::TaggedCurveHandle;
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p1::ApproximateCurveOptions;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p2::{
@@ -1712,28 +1717,14 @@ pub struct CornerCurves {
     pub curve3: Option<Curve>,
 }
 
-/// The two curves of a chamfer intersection, named by their solutions.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CornerHandle(u8, Extent1d);
-
-impl SolutionObject for CornerHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
-    }
-}
-
 /// The parameters (this curve's, the other's) of the first intersection of `a`
 /// with `b` (`GlobalCurveIntersect`, status ignored).
 fn first_intersection(k: &Kernel, a: &Curve, b: &Curve, tol: f64) -> Result<(f64, f64)> {
     let ra = a.natural_interval();
     let rb = b.natural_interval();
     let opts = CurveIntersectOptions {
-        handles: [Some(CornerHandle(0, ra)), Some(CornerHandle(1, rb))],
-        analytic_handles: [Some(CornerHandle(2, ra)), Some(CornerHandle(3, rb))],
+        handles: [Some(TaggedCurveHandle(0, ra)), Some(TaggedCurveHandle(1, rb))],
+        analytic_handles: [Some(TaggedCurveHandle(2, ra)), Some(TaggedCurveHandle(3, rb))],
         ..CurveIntersectOptions::default()
     };
     let sols = ignored(a.global_curve_intersect(k, &ra, b, &rb, tol, &opts))?;
@@ -1926,20 +1917,6 @@ pub fn create_corner(
     Ok(out)
 }
 
-/// The curve handle of [`curve_classify`]'s point solves.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct OrigHandle(Extent1d);
-
-impl SolutionObject for OrigHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
-}
-
 /// `sm_CurveClassify`: whether to keep the trimmed offset curve `trimmed_offset`.
 /// With its `originator` (the offset map attribute's original curve), a curve whose
 /// mid-parameter tangent opposes the originator's there is a bow tie (discard).
@@ -1977,7 +1954,7 @@ pub fn curve_classify(
 /// each cache on its curve; see [`Curve::global_point_solve_cached`]). Slot `i`
 /// belongs to `orig_curves[i]`, which must not change while the slots are used.
 #[derive(Debug, Default)]
-pub(crate) struct OrigCurveCaches(Vec<Option<CurveCache<OrigHandle>>>);
+pub(crate) struct OrigCurveCaches(Vec<Option<CurveCache<CurveHandle>>>);
 
 /// [`curve_classify`] with the original curves' caches kept in `caches` (see
 /// [`OrigCurveCaches`]): a cache is built where a solve first needs it and reused by
@@ -2026,7 +2003,7 @@ pub(crate) fn curve_classify_cached(
             let oi = orig.natural_interval();
             let opts = GlobalPointSolveOptions {
                 target_distance: Some(min_dist),
-                handle: Some(OrigHandle(oi)),
+                handle: Some(CurveHandle(oi)),
                 ..GlobalPointSolveOptions::default()
             };
             let sols = orig.global_point_solve_cached(

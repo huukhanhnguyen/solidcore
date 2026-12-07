@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmSurfOfRevolution`, part 3: copying, reparameterisation, the STEP to NURB
 //! parameter conversion, the fast point drop, the intersections with other surfaces
 //! of revolution (and cones and spheres) about the same axis, the rebuild of the
@@ -76,6 +79,7 @@
 //!   cylinder along its outer equator gives one tangent circle there in either order, not
 //!   two on top of each other.
 
+use crate::geom::solver_handles::TaggedCurveHandle;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p2::CurvePropertyType;
 use crate::curve::curve::p4::is_degenerate_base;
@@ -163,22 +167,6 @@ impl Revolved for SurfOfRevolution {
         nurb_domain: &Extent2d,
     ) -> Result<Extent2d> {
         Self::convert_domain_from_nurbs_to_step(self, k, nurb_domain)
-    }
-}
-
-/// A curve named by the solutions of the generator solves: which generator (`0`, `1`;
-/// `2`, `3` for the analytic replacements their caches make) and its natural
-/// interval (the solvers' duplicate tests read it).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct GenHandle(u8, Extent1d);
-
-impl SolutionObject for GenHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
     }
 }
 
@@ -737,12 +725,12 @@ impl SurfOfRevolution {
         };
 
         // drop the rotated point to the generator curve
-        let gen_handle = GenHandle(0, gen.natural_interval());
+        let gen_handle = TaggedCurveHandle(0, gen.natural_interval());
         let opts = GlobalPointSolveOptions {
             target_distance,
             opt_vectors: None,
             handle: Some(gen_handle),
-            analytic_handle: Some(GenHandle(2, gen_handle.1)),
+            analytic_handle: Some(TaggedCurveHandle(2, gen_handle.1)),
             zone_tol_3d: None,
         };
         let gen_solutions = gen.global_point_solve(
@@ -1552,8 +1540,8 @@ pub(crate) fn intersect_revolved_into<T: Revolved + ?Sized, R: Revolved + ?Sized
     let other_ivl = other_gen.natural_interval();
     let opts = CurveIntersectOptions {
         skip_global_coincidence_check: false,
-        handles: [Some(GenHandle(0, this_ivl)), Some(GenHandle(1, other_ivl))],
-        analytic_handles: [Some(GenHandle(2, this_ivl)), Some(GenHandle(3, other_ivl))],
+        handles: [Some(TaggedCurveHandle(0, this_ivl)), Some(TaggedCurveHandle(1, other_ivl))],
+        analytic_handles: [Some(TaggedCurveHandle(2, this_ivl)), Some(TaggedCurveHandle(3, other_ivl))],
     };
     let solutions = this_gen.global_curve_intersect_in_contact(
         k,

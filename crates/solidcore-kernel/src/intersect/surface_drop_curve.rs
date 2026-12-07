@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! The surface drop-curve tracer: drops a 3D curve lying on or near a surface onto
 //! that surface (curve break points at surface boundaries and discontinuities,
 //! iso-line drops, per-interval `DropCurve` with the surface tracer as fallback).
@@ -84,6 +87,7 @@
 //! - The `SM_DEBUG_CODE` drawing blocks and `Dump` are not ported. No recursion
 //!   depends on input; the seam search loop is bounded (19 steps) as upstream.
 
+use crate::geom::solver_handles::NoObject;
 use crate::curve::crv_on_surf::CrvOnSurf;
 use crate::curve::curve::knots_ignoring_status;
 use crate::curve::curve::p5::make_curve_cache;
@@ -171,16 +175,6 @@ const fn side(from_left: bool) -> Side {
         Side::Left
     } else {
         Side::Right
-    }
-}
-
-/// The objects of the curve solves (no solution keeps one).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct NoObject;
-
-impl SolutionObject for NoObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
     }
 }
 

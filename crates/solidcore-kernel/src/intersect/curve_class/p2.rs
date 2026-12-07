@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Curve classification, part 2: assignment and reset of a classification, interval
 //! insertion, merging and editing, boundary queries (zone tolerance, location, dead
 //! topology), the UV ends of an interval and the classification curve / edge
@@ -113,7 +116,7 @@ use super::p1::{
 };
 use super::p3::curve_is_degenerate;
 use super::p5::ClassGeometryMut;
-use super::p7::NoObject;
+use crate::geom::solver_handles::NoObject;
 
 const OP_CC: &str = "intersect::curve_class::p2::CurveClassification";
 const OP_INSERT: &str = "intersect::curve_class::p2::insert_at";

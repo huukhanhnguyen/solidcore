@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Proto topology, part 2: creating, finding, combining and resolving proto vertices,
 //! proto edges and their definitions, the imprint of vertex and edge definitions into
 //! both B-reps, and the updates of the proto topology after an imprint split an edge
@@ -152,6 +155,7 @@
 //!   coincident proto edges are made.
 //! - **Recursion.** None.
 
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p2::BSPLINE_CURVE_TYPE;
 use crate::curve::curve::p2::{Curve, CurveKind};
@@ -162,7 +166,7 @@ use crate::error::{Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, SolutionObject};
+use crate::geom::solution_array::{SolutionObject};
 use crate::geom::tol::{xsect_tol3d, zone_tol3d, ScaledZero};
 use crate::intersect::curve_class::p3::curve_runs_along;
 use crate::intersect::curve_class::p6::MergeContext;
@@ -488,21 +492,6 @@ pub trait ProtoBrep<O>: ProtoGeometry<O> + ProtoTopology<O> {
         O: ClassObject,
     {
         pc.merge_into_object(k, src_point)
-    }
-}
-
-/// The handle the curve point solves name (only the solution count and values are
-/// used).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
     }
 }
 

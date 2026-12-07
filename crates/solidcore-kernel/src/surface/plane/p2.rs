@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! `SmPlane`, part 2: the offset plane, transformation, trimming to a domain, reading
 //! from a database stream, recognising a plane in a B-spline surface, the plane/plane
 //! intersection (and its `GlobalSurfaceIntersect` dispatch), and trimming curves,
@@ -86,6 +89,7 @@
 //!   (`intersect.surface_intersector_p5`), which returns its unported callees'
 //!   [`SolidError::Unported`].
 
+use crate::geom::solver_handles::TaggedCurveHandle;
 use crate::curve::curve::p8::CurveIntersectOptions;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::ellipse::p2::foot_angle;
@@ -194,23 +198,6 @@ pub fn stop_on_warning(
     match warning {
         Some(w) => Err(w.into_error()),
         None => Ok((needs_more, intersection)),
-    }
-}
-
-/// A curve handle of `TrimCurveToPlaneDomain`'s intersections: an id (`0` the curve,
-/// `1..=4` the boundary lines, `10 +` those for their analytic replacements) and the
-/// curve's natural interval (what upstream reads through the curve pointer). Distinct
-/// curves have distinct handles, as upstream's pointers.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct CurveHandle(u8, Extent1d);
-
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
     }
 }
 
@@ -1090,7 +1077,7 @@ impl Plane {
 
         // locals
         let ivl = curve.natural_interval();
-        let mut solutions: SolutionArray<CurveHandle> = SolutionArray::new();
+        let mut solutions: SolutionArray<TaggedCurveHandle> = SolutionArray::new();
 
         // get Plane domain corners
         let min_x = uv_domain.min().x;
@@ -1144,12 +1131,12 @@ impl Plane {
                 &CurveIntersectOptions {
                     skip_global_coincidence_check: false,
                     handles: [
-                        Some(CurveHandle(0, ivl)),
-                        Some(CurveHandle(line_id, line.natural_interval())),
+                        Some(TaggedCurveHandle(0, ivl)),
+                        Some(TaggedCurveHandle(line_id, line.natural_interval())),
                     ],
                     analytic_handles: [
-                        Some(CurveHandle(10, ivl)),
-                        Some(CurveHandle(10 + line_id, line.natural_interval())),
+                        Some(TaggedCurveHandle(10, ivl)),
+                        Some(TaggedCurveHandle(10 + line_id, line.natural_interval())),
                     ],
                 },
             );
@@ -1158,7 +1145,7 @@ impl Plane {
             };
 
             // accumulate the solutions - sorted by crCurve parameter
-            let mut gs: GlobalSolver<'_, CurveHandle> = GlobalSolver::new();
+            let mut gs: GlobalSolver<'_, TaggedCurveHandle> = GlobalSolver::new();
             gs.set_solutions(core::mem::take(&mut solutions));
             gs.set_num_variables(1);
             for solution in t_solutions.as_slice() {
@@ -1263,7 +1250,7 @@ impl Plane {
                 mid_point,
                 tol_3d,
                 None,
-                None::<CurveHandle>,
+                None::<TaggedCurveHandle>,
             )?;
             if let Some(first) = t_solutions.get(0) {
                 // If the point is on the boundary of the domain, use a different curve
@@ -1279,7 +1266,7 @@ impl Plane {
                         mid_point,
                         tol_3d,
                         None,
-                        None::<CurveHandle>,
+                        None::<TaggedCurveHandle>,
                     )?;
                 }
             }

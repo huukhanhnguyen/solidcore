@@ -1,3 +1,6 @@
+// Modified by Molding (a fork of solidcore, Apache-2.0): the solver object handle types that this file defined (identical to those of
+// other modules) were replaced by the shared ones in `geom/solver_handles.rs`, so the generic solvers are compiled once, not once per
+// copy. The original file is in the upstream solidcore repository; see NOTICE.
 //! Curves on surfaces: a 3D curve defined as a 2D curve traced through the parameter
 //! space of a surface, `C(t) = S(uv(t))` (`SmCrvOnSurf`).
 //!
@@ -136,7 +139,8 @@ use crate::curve::curve::p2::{
     CurveEvaluate, CurveKind, KnotsWithStatus, CRV_ON_SURF_TYPE,
 };
 use crate::curve::curve::p5::CurveMemoKey;
-use crate::curve::curve::p6::{calculate_bounding_box_base, CurveHandle, DroppedPoint};
+use crate::curve::curve::p6::{calculate_bounding_box_base, DroppedPoint};
+use crate::geom::solver_handles::CurveHandle;
 use crate::curve::curve_cache::CurveCache;
 use crate::curve::line::Line;
 use crate::curve::tangent_field::{TangentFieldCurve, TangentFieldMembers};
