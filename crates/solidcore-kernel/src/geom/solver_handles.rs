@@ -15,7 +15,7 @@ use crate::geom::solution_array::{ObjectKind, SolutionObject};
 /// replaces compared (the tag and id carry the fields that identified an object there: an operand number, an index into an
 /// arena, a record key).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct SolverObject {
+pub struct SolverObject {
     kind: ObjectKind,
     tag: u8,
     id: u64,
@@ -26,33 +26,33 @@ pub(crate) struct SolverObject {
 impl SolverObject {
     /// An object of `kind` with no parameter domain, told apart from the others of its solve by `tag` and `id`.
     #[must_use]
-    pub(crate) const fn new(kind: ObjectKind, tag: u8, id: u64) -> Self {
+    pub const fn new(kind: ObjectKind, tag: u8, id: u64) -> Self {
         Self { kind, tag, id, natural_interval: None, natural_uv_domain: None }
     }
 
     /// The same object with the natural interval (`SmCurve::GetNaturalInterval`) of a curve.
     #[must_use]
-    pub(crate) const fn with_interval(mut self, interval: Extent1d) -> Self {
+    pub const fn with_interval(mut self, interval: Extent1d) -> Self {
         self.natural_interval = Some(interval);
         self
     }
 
     /// The same object with the natural UV domain (`SmSurface::GetNaturalUVDomain`) of a surface.
     #[must_use]
-    pub(crate) const fn with_uv_domain(mut self, domain: Extent2d) -> Self {
+    pub const fn with_uv_domain(mut self, domain: Extent2d) -> Self {
         self.natural_uv_domain = Some(domain);
         self
     }
 
     /// The tag it was built with.
     #[must_use]
-    pub(crate) const fn tag(&self) -> u8 {
+    pub const fn tag(&self) -> u8 {
         self.tag
     }
 
     /// The id it was built with.
     #[must_use]
-    pub(crate) const fn id(&self) -> u64 {
+    pub const fn id(&self) -> u64 {
         self.id
     }
 }
@@ -75,42 +75,42 @@ impl SolutionObject for SolverObject {
 // their upstream text.
 
 /// A curve with its natural interval.
-pub(crate) type CurveHandle = SolverObject;
+pub type CurveHandle = SolverObject;
 
 /// `CurveHandle(interval)`.
 #[allow(non_snake_case)]
 #[must_use]
-pub(crate) const fn CurveHandle(interval: Extent1d) -> SolverObject {
+pub const fn CurveHandle(interval: Extent1d) -> SolverObject {
     SolverObject::new(ObjectKind::Curve, 0, 0).with_interval(interval)
 }
 
 /// A curve with its natural interval and a small tag that tells the curves of one solve apart.
-pub(crate) type TaggedCurveHandle = SolverObject;
+pub type TaggedCurveHandle = SolverObject;
 
 /// `TaggedCurveHandle(tag, interval)`.
 #[allow(non_snake_case)]
 #[must_use]
-pub(crate) const fn TaggedCurveHandle(tag: u8, interval: Extent1d) -> SolverObject {
+pub const fn TaggedCurveHandle(tag: u8, interval: Extent1d) -> SolverObject {
     SolverObject::new(ObjectKind::Curve, tag, 0).with_interval(interval)
 }
 
 /// The objects of the curve solves (no solution keeps one).
-pub(crate) type NoObject = SolverObject;
+pub type NoObject = SolverObject;
 
 /// The value of [`NoObject`].
 #[allow(non_upper_case_globals)]
-pub(crate) const NoObject: SolverObject = SolverObject::new(ObjectKind::Curve, 0, 0);
+pub const NoObject: SolverObject = SolverObject::new(ObjectKind::Curve, 0, 0);
 
 /// The objects of the surface solves (no solution keeps one).
-pub(crate) type NoSurface = SolverObject;
+pub type NoSurface = SolverObject;
 
 /// The value of [`NoSurface`].
 #[allow(non_upper_case_globals)]
-pub(crate) const NoSurface: SolverObject = SolverObject::new(ObjectKind::Surface, 0, 0);
+pub const NoSurface: SolverObject = SolverObject::new(ObjectKind::Surface, 0, 0);
 
 /// The objects of the volume solves (no solution keeps one).
-pub(crate) type NoVolume = SolverObject;
+pub type NoVolume = SolverObject;
 
 /// The value of [`NoVolume`].
 #[allow(non_upper_case_globals)]
-pub(crate) const NoVolume: SolverObject = SolverObject::new(ObjectKind::Volume, 0, 0);
+pub const NoVolume: SolverObject = SolverObject::new(ObjectKind::Volume, 0, 0);

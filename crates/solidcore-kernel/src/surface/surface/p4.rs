@@ -2620,7 +2620,7 @@ pub fn classify_curve_surface_xsect_point_with(
 
 /// A solution handle naming nothing: the solutions of a global point solve only use
 /// their parameters.
-pub(crate) use crate::geom::solver_handles::NoSurface as NoObject;
+pub use crate::geom::solver_handles::NoSurface as NoObject;
 
 /// The start ends of the solutions of `GlobalPointSolve(domain, op, point, tol, NULL,
 /// requested, ..)`.
